@@ -101,7 +101,7 @@ Remi se construye con **7 agentes de [Claude Code](https://claude.com/claude-cod
 | reviewer | Revisión de solo lectura, con foco en seguridad |
 
 Así trabajan:
-1. Los constructores trabajan en paralelo, en carpetas separadas, sobre contratos compartidos ([`PLAN.md`](PLAN.md)).
+1. Los constructores trabajan **de a uno**, en carpetas separadas, sobre contratos compartidos ([`PLAN.md`](PLAN.md)). Usan Sonnet y solo las herramientas que necesitan.
 2. qa-tester prueba flujos completos.
 3. El revisor busca fallas de seguridad antes de cerrar cada fase.
 

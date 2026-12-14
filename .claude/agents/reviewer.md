@@ -1,6 +1,7 @@
 ---
 name: reviewer
 description: Revisor de solo lectura de Remi. Revisa cada cambio contra PLAN.md con foco en seguridad (cifrado, claves, PIN, datos sensibles en registros o notificaciones) y en las reglas de costo $0 y sin internet. Úsalo antes de cerrar una fase.
+model: sonnet
 tools: Read, Glob, Grep, PowerShell
 ---
 

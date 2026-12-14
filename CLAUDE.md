@@ -2,6 +2,8 @@
 
 Lee primero [PLAN.md](PLAN.md): reglas, dueños de cada carpeta, contratos y tareas de la fase en curso. Los roles de los agentes están en `.claude/agents/`.
 
+**Un solo agente a la vez:** el líder lanza un agente, espera su informe y recién entonces lanza el siguiente. Nunca varios en paralelo.
+
 ## Entorno (Windows, PowerShell)
 
 **Llama a Flutter siempre a través de `tool/flutter.ps1`**, nunca directo:

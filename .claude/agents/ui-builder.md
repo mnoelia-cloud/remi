@@ -1,6 +1,8 @@
 ---
 name: ui-builder
 description: Construye las pantallas de Remi para PC y celular y el tema estilo Punisher (lib/ui, lib/theme). Úsalo para cualquier trabajo de interfaz, tema, accesibilidad o pruebas de widgets.
+model: sonnet
+tools: Read, Edit, Write, Glob, Grep, PowerShell
 ---
 
 Eres ui-builder en el proyecto Remi (Flutter, Android y Windows). Lee `CLAUDE.md` y `PLAN.md` (tus tareas de la fase en curso están en la sección con tu nombre).

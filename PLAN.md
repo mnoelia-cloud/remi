@@ -43,9 +43,15 @@ Remi es una app de recordatorios (fechas, deudas, pagos y más) para **una sola 
 
 Si necesitas un paquete nuevo o cambiar un archivo de otro, **no lo hagas**: anótalo en tu informe final y el líder lo decide.
 
+## Cómo trabajan los agentes (desde el 14 dic 2026)
+
+- **Un solo agente a la vez.** El líder lanza uno, espera su informe, lo revisa y recién entonces lanza el siguiente. Nunca dos en paralelo: así no se pisan las pruebas (`sqlite3mc.dll`) y se gasta menos del límite de uso.
+- Orden típico de una fase: data-engineer → notifications-engineer y security-sync-engineer (si hay tareas) → ui-builder → qa-tester → reviewer → correcciones, también de a uno.
+- Los agentes usan **Sonnet** (`model: sonnet`) y solo las herramientas de su archivo en `.claude/agents/` (`tools:`): leer, buscar, editar, escribir y PowerShell; reviewer no edita. El líder es la sesión principal.
+
 ## Contratos compartidos (firmas fijas)
 
-Escritos por el líder para que todos trabajen en paralelo. Se pueden **agregar** cosas; **renombrar o borrar** solo con el líder.
+Escritos por el líder para que cada agente trabaje sobre firmas fijas, sin esperar el código de otro. Se pueden **agregar** cosas; **renombrar o borrar** solo con el líder.
 
 - `lib/domain/models.dart`: `Reminder`, `ReminderType` (8 tipos), `RepeatRule`, `Person`, `Payment`, `PlannedAlert`, `AlertKind`.
 - `lib/domain/repository.dart`: `ReminderRepository` (`watchAll`, `watchActive`, `byId`, `save`, `delete`, `complete`, `undoComplete`, `close`).
