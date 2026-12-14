@@ -47,7 +47,7 @@ Si necesitas un paquete nuevo o cambiar un archivo de otro, **no lo hagas**: an�
 
 - **Un solo agente a la vez.** El líder lanza uno, espera su informe, lo revisa y recién entonces lanza el siguiente. Nunca dos en paralelo: así no se pisan las pruebas (`sqlite3mc.dll`) y se gasta menos del límite de uso.
 - Orden típico de una fase: data-engineer → notifications-engineer y security-sync-engineer (si hay tareas) → ui-builder → qa-tester → reviewer → correcciones, también de a uno.
-- Los agentes usan **Sonnet** (`model: sonnet`) y solo las herramientas de su archivo en `.claude/agents/` (`tools:`): leer, buscar, editar, escribir y PowerShell; reviewer no edita. El líder es la sesión principal.
+- Los agentes usan **Sonnet** (`model: sonnet`), salvo **reviewer, que usa Opus** (`model: opus`) porque es la última red para los errores de seguridad. Cada uno tiene solo las herramientas de su archivo en `.claude/agents/` (`tools:`): leer, buscar, editar, escribir y PowerShell; reviewer no edita. El líder es la sesión principal.
 
 ## Contratos compartidos (firmas fijas)
 
