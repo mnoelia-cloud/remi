@@ -106,9 +106,10 @@ Termina cuando en la PC y en el S25: se crea el PIN, se desbloquea, la base est�
 - **líder**: une todo en `lib/main.dart` y `lib/app/`, compila para Windows y Android y actualiza este archivo.
 
 ### Estado (13 dic 2026)
-- Constructores, qa-tester y una ronda completa de correcciones del revisor terminadas: **586 pruebas pasan** (ninguna omitida) y `flutter analyze` sin problemas. APK release y Windows release compilados; el usuario confirmó que Remi funciona en el celular y en la PC.
+- Constructores, qa-tester y una ronda completa de correcciones del revisor terminadas: **589 pruebas pasan** (ninguna omitida) y `flutter analyze` sin problemas. APK release y Windows release compilados; el usuario confirmó que Remi funciona en el celular y en la PC.
 - Rediseño de la PC igual a la maqueta del plan y adaptable:
-  - tres paneles desde 1000 px, con columnas proporcionales, la lista con ancho máximo y escala de hasta 1,3x desde 2200 px;
+  - tres paneles desde 1000 px, con columnas proporcionales, la lista pegada a la separación y una escala continua (`clamp(min(ancho/1536, alto/768), 1, 1.35)`): 1,25x a 1920x1080;
+  - fondo con el grano y los degradados del plan, y la portada fundida con la lista;
   - dos paneles entre 700 y 999 px, con el detalle deslizante;
   - una columna con menú por debajo de 700 px;
   - en la PC nunca se usa el diseño del celular.

@@ -134,7 +134,7 @@ class ReminderDetailView extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Text(
-                            value,
+                            panel ? _keepPhrases(value) : value,
                             style: valueStyle.copyWith(
                               color: red ? RemiColors.redText : RemiColors.bone,
                               fontWeight: red ? FontWeight.w700 : null,
@@ -208,4 +208,11 @@ class _ButtonGrid extends StatelessWidget {
       ],
     );
   }
+}
+
+/// En el panel de la PC, una línea como "jue 10 dic · todo el día · hace 2 días"
+/// solo se parte en los "·": cada trozo queda entero en su renglón.
+String _keepPhrases(String value) {
+  if (!value.contains(' · ')) return value;
+  return value.split(' · ').map((part) => part.replaceAll(' ', '\u00A0')).join(' · ');
 }

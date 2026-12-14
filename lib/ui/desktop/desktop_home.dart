@@ -1,7 +1,8 @@
 // PC, como la maqueta `#win` del plan. Se adapta al tamaño de la ventana
 // (en píxeles lógicos, ya con la escala de Windows):
 // - 1000 o más: tres paneles (barra lateral, lista y detalle), con columnas
-//   proporcionales. Desde 2200 de ancho todo se ve un poco más grande.
+//   proporcionales. Desde 1536 de ancho todo crece en proporción (letras,
+//   iconos, filas y columnas), hasta 1,35 veces.
 // - 700 a 999: barra lateral compacta y lista; el detalle se desliza desde la
 //   derecha y se cierra con Esc o con la X.
 // - Menos de 700: una columna; la barra lateral sale del botón de menú y el
@@ -21,6 +22,7 @@ import '../widgets/common.dart';
 import '../widgets/reminder_detail.dart';
 import 'desktop_list_panel.dart';
 import 'desktop_sidebar.dart';
+import 'desktop_tone.dart';
 import 'desktop_top_bar.dart';
 
 /// Cómo se reparte la ventana de la PC.
@@ -41,11 +43,13 @@ class DesktopMetrics {
     : mode = size.width >= kWideLayoutMinWidth
           ? DesktopMode.threePanes
           : (size.width >= 700 ? DesktopMode.twoPanes : DesktopMode.onePane),
+      // Como `.cols` de la maqueta (250 / 1fr / 310), con un poco de margen
+      // para crecer en pantallas muy anchas.
       sidebarWidth = size.width >= kWideLayoutMinWidth
-          ? (size.width * 0.19).clamp(250.0, 300.0)
+          ? (size.width * 0.165).clamp(250.0, 280.0)
           : (size.width * 0.25).clamp(210.0, 250.0),
       detailWidth = size.width >= kWideLayoutMinWidth
-          ? (size.width * 0.25).clamp(300.0, 420.0)
+          ? (size.width * 0.205).clamp(310.0, 400.0)
           : (size.width >= 700 ? math.min(400.0, size.width * 0.55) : size.width),
       // Con poca altura la portada es más baja, para que se vean más filas.
       coverHeight = (size.height * 0.155).clamp(100.0, 170.0),
@@ -61,12 +65,18 @@ class DesktopMetrics {
   final double sidePictureHeight;
 }
 
-/// Escala de todo el diseño de la PC: 1 hasta 2200 de ancho; en pantallas más
-/// grandes, hasta 1,3 (sin pasar de lo que permite la altura).
-double desktopScale(Size size) {
-  if (size.width < 2200) return 1;
-  return math.min(math.min(size.width / 2000, size.height / 860), 1.3).clamp(1.0, 1.3);
-}
+/// Ancho con el que la PC se ve a tamaño 1 (la maqueta).
+const double kDesktopBaseWidth = 1536;
+
+/// Altura mínima que debe quedar después de agrandar (como 1366x768).
+const double kDesktopMinHeight = 768;
+
+/// Escala de todo el diseño de la PC, continua según la ventana: 1 hasta 1536
+/// de ancho y luego en proporción (1920 → 1,25), hasta 1,35. La altura también
+/// cuenta: nunca se agranda tanto que queden menos de 768 de alto, así una
+/// ventana baja no se desborda.
+double desktopScale(Size size) =>
+    math.min(size.width / kDesktopBaseWidth, size.height / kDesktopMinHeight).clamp(1.0, 1.35);
 
 class DesktopHome extends StatefulWidget {
   const DesktopHome({super.key});
@@ -145,20 +155,29 @@ class _DesktopHomeState extends State<DesktopHome> {
       builder: (context, box) {
         final real = Size(box.maxWidth, box.maxHeight);
         final scale = desktopScale(real);
-        if (scale == 1) return _page(context, real);
-        // Pantallas grandes: se dibuja en un tamaño menor y se agranda entero
-        // (letras y medidas), así nada queda diminuto.
-        final logical = real / scale;
-        return FittedBox(
-          fit: BoxFit.fill,
-          alignment: Alignment.topLeft,
-          child: SizedBox.fromSize(
-            size: logical,
-            child: MediaQuery(
-              data: MediaQuery.of(context).copyWith(size: logical),
-              child: Builder(builder: (context) => _page(context, logical)),
+        final Widget page;
+        if (scale == 1) {
+          page = _page(context, real);
+        } else {
+          // Pantallas grandes: se dibuja en un tamaño menor y se agranda entero
+          // (letras, iconos, filas y columnas), todo en proporción.
+          final logical = real / scale;
+          page = FittedBox(
+            fit: BoxFit.fill,
+            alignment: Alignment.topLeft,
+            child: SizedBox.fromSize(
+              size: logical,
+              child: MediaQuery(
+                data: MediaQuery.of(context).copyWith(size: logical),
+                child: Builder(builder: (context) => _page(context, logical)),
+              ),
             ),
-          ),
+          );
+        }
+        // El grano va fuera de la escala: siempre del tamaño de un píxel.
+        return Stack(
+          fit: StackFit.expand,
+          children: [page, const GrainOverlay()],
         );
       },
     );
@@ -316,8 +335,8 @@ class _DetailPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = reminder;
-    return ColoredBox(
-      color: RemiColors.panel,
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: kPanelGradient),
       child: r == null
           ? const Padding(
               padding: EdgeInsets.all(18),
@@ -347,13 +366,14 @@ class _DetailSheet extends StatelessWidget {
     return DecoratedBox(
       // Sombra solo hacia la izquierda, sobre la lista.
       decoration: BoxDecoration(
+        gradient: kPanelGradient,
+        border: const Border(left: BorderSide(color: RemiColors.line)),
         boxShadow: [
           BoxShadow(color: RemiColors.shadow.withValues(alpha: 0.55), blurRadius: 24, offset: const Offset(-8, 0)),
         ],
       ),
       child: Material(
-        color: RemiColors.panel,
-        shape: const Border(left: BorderSide(color: RemiColors.line)),
+        type: MaterialType.transparency,
         child: Stack(
           children: [
             ListView(

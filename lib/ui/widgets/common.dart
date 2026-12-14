@@ -165,12 +165,18 @@ class CoverHeader extends StatelessWidget {
     this.badge = true,
     this.badgeLeft = 20,
     this.trailing,
+    this.fadeTo,
   });
 
   final RemiScene scene;
   final double height;
   final bool badge;
   final double badgeLeft;
+
+  /// Si se da, la imagen se funde hacia abajo con este color (como
+  /// `.hero::before` del plan, algo más suave porque la portada es baja) en
+  /// vez de terminar con una línea.
+  final Color? fadeTo;
 
   /// Botón arriba a la derecha (por ejemplo, el candado en el celular).
   final Widget? trailing;
@@ -185,9 +191,20 @@ class CoverHeader extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           Container(
-            foregroundDecoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: RemiColors.line)),
-            ),
+            foregroundDecoration: fadeTo == null
+                ? const BoxDecoration(border: Border(bottom: BorderSide(color: RemiColors.line)))
+                : BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0, 0.55, 1],
+                      colors: [
+                        RemiColors.bg.withValues(alpha: 0.08),
+                        RemiColors.bg.withValues(alpha: 0.40),
+                        fadeTo!,
+                      ],
+                    ),
+                  ),
             child: SceneArt(scene),
           ),
           if (badge) Positioned(left: badgeLeft, bottom: -29, child: const SkullBadge()),

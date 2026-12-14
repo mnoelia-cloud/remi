@@ -11,9 +11,12 @@ import '../art/glyphs.dart';
 import '../views.dart';
 import '../widgets/common.dart';
 import '../widgets/reminder_row.dart';
+import 'desktop_tone.dart';
 
-/// Ancho máximo del contenido de la lista (la portada sí va a lo ancho).
-const double kListContentMaxWidth = 860;
+/// Ancho máximo del contenido de la lista, solo para pantallas ultra anchas.
+/// Si sobra lugar, el contenido sigue pegado a la izquierda (nunca centrado);
+/// la portada sí va a lo ancho.
+const double kListContentMaxWidth = 1700;
 
 /// Margen izquierdo de la lista (`padding: 18px 20px` de la maqueta).
 const double _sidePad = 20;
@@ -44,24 +47,28 @@ class DesktopListPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    return ColoredBox(
-      color: RemiColors.panelLow,
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: kListGradient),
       child: LayoutBuilder(
         builder: (context, box) {
-          // Centrado si sobra lugar a los dos lados; si no, 20 a la izquierda y
-          // el carril del (+) a la derecha.
+          // 20 a la izquierda, junto a la separación, y el carril del (+) a la
+          // derecha. Solo si el contenido pasa de 1700 se limita, alineado a
+          // la izquierda.
           final width = box.maxWidth;
-          // En pantallas ultra anchas el contenido crece un poco (hasta 1040).
-          final maxContent = (width * 0.55).clamp(kListContentMaxWidth, 1040.0);
-          final centered = (width - maxContent) / 2;
-          final left = centered >= _fabLane ? centered : _sidePad;
-          final right = centered >= _fabLane ? centered : _fabLane;
+          final room = width - _sidePad - _fabLane;
+          const left = _sidePad;
+          final right = room > kListContentMaxWidth ? width - _sidePad - kListContentMaxWidth : _fabLane;
           return Stack(
             children: [
               ListView(
                 padding: const EdgeInsets.only(bottom: 96),
                 children: [
-                  CoverHeader(scene: content.scene, height: coverHeight, badgeLeft: left),
+                  CoverHeader(
+                    scene: content.scene,
+                    height: coverHeight,
+                    badgeLeft: left,
+                    fadeTo: RemiColors.listTop,
+                  ),
                   Padding(
                     padding: EdgeInsets.fromLTRB(left, 40, right, 0),
                     child: Column(

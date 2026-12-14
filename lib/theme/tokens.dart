@@ -79,6 +79,26 @@ abstract final class RemiColors {
   /// Borde de la fila elegida (`.row.on` en la maqueta).
   static const selectedLine = Color(0xFF3C3E44);
 
+  // ---- Fondos con tono de la PC: degradado vertical suave más el grano. ----
+
+  /// Arriba del degradado de la barra lateral y del detalle.
+  static const panelTop = Color(0xFF1A1B1E);
+
+  /// Abajo del degradado de la barra lateral y del detalle.
+  static const panelBottom = Color(0xFF141518);
+
+  /// Arriba del degradado de la lista (panel del medio).
+  static const listTop = Color(0xFF131416);
+
+  /// Abajo del degradado de la lista (panel del medio).
+  static const listBottom = Color(0xFF0E0F11);
+
+  /// Puntos claros del grano (`--grain` del plan; el alfa lo pone el grano).
+  static const grainLight = Color(0xFFFFFFFF);
+
+  /// Puntos oscuros del grano.
+  static const grainDark = Color(0xFF000000);
+
   // Color de cada lista por defecto (cuadradito en "Mis listas").
   static const listPersonal = bone;
   static const listDinero = red;

@@ -8,6 +8,7 @@ import '../art/glyphs.dart';
 import '../art/scenes.dart';
 import '../remi_controller.dart';
 import '../views.dart';
+import 'desktop_tone.dart';
 
 class DesktopSidebar extends StatelessWidget {
   const DesktopSidebar({
@@ -88,8 +89,8 @@ class DesktopSidebar extends StatelessWidget {
         _ListButton(info: l, selected: view.list == l.name, onTap: () => onView(HomeView.list(l.name))),
     ];
 
-    return ColoredBox(
-      color: RemiColors.panel,
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: kPanelGradient),
       child: CustomScrollView(
         slivers: [
           SliverPadding(

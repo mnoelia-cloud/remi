@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:remi/ui/desktop/desktop_home.dart';
+import 'package:remi/ui/desktop/desktop_list_panel.dart';
+import 'package:remi/ui/desktop/desktop_tone.dart';
 import 'package:remi/ui/desktop/desktop_top_bar.dart';
 import 'package:remi/ui/editor/reminder_editor.dart';
 import 'package:remi/ui/mobile/mobile_home.dart';
@@ -34,6 +36,8 @@ void main() {
     expect(find.text('Me pagó'), findsOneWidget);
     expect(find.byTooltip('Cerrar detalle'), findsNothing);
     expect(find.byTooltip('Menú'), findsNothing);
+    // El grano del plan va encima de todo, sin recibir toques.
+    expect(find.byType(GrainOverlay), findsOneWidget);
     expect(tester.takeException(), isNull);
   }, variant: windows);
 
@@ -120,5 +124,43 @@ void main() {
     await pumpRemi(tester, size: const Size(412, 800));
     _expectNoPhoneTabs();
     expect(tester.takeException(), isNull);
+  }, variant: windows);
+
+  test('La escala de la PC es continua según la ventana', () {
+    expect(desktopScale(const Size(1280, 720)), 1);
+    expect(desktopScale(const Size(1366, 768)), 1);
+    expect(desktopScale(const Size(1536, 864)), 1);
+    expect(desktopScale(const Size(1920, 1000)), closeTo(1.25, 1e-9));
+    expect(desktopScale(const Size(1920, 1080)), closeTo(1.25, 1e-9));
+    expect(desktopScale(const Size(1728, 1000)), closeTo(1.125, 1e-9));
+    expect(desktopScale(const Size(2560, 1440)), 1.35);
+    expect(desktopScale(const Size(3440, 1440)), 1.35);
+    // Una ventana ancha pero baja no se agranda (no se desborda).
+    expect(desktopScale(const Size(1920, 700)), 1);
+  });
+
+  /// Rectángulo en pantalla (ya con la escala) del texto de la fila de Carla.
+  Future<Rect> carlaRow(WidgetTester tester, Size size) async {
+    await pumpRemi(tester, size: size);
+    // La fila va antes que el detalle, que repite el título.
+    return tester.getRect(find.text('Carla te debe').first);
+  }
+
+  testWidgets('Windows: a 1920 la letra de las filas es 25 % más grande que a 1366', (tester) async {
+    final small = await carlaRow(tester, const Size(1366, 768));
+    final big = await carlaRow(tester, const Size(1920, 1000));
+    expect(big.height / small.height, closeTo(1.25, 0.01));
+    expect(big.width / small.width, closeTo(1.25, 0.01));
+    expect(tester.takeException(), isNull);
+  }, variant: windows);
+
+  testWidgets('Windows 1920: la lista empieza junto a la separación, sin hueco a la izquierda', (tester) async {
+    await pumpRemi(tester, size: const Size(1920, 1000));
+    final panel = tester.getRect(find.byType(DesktopListPanel));
+    final check = tester.getRect(find.bySemanticsLabel('Marcar como hecho: Carla te debe').first);
+    // Relleno de la maqueta (20) más el de la fila, por 1,25: unos 35 px.
+    expect(check.left - panel.left, lessThan(50));
+    // El título de la vista también arranca ahí.
+    expect(tester.getRect(find.text('Hoy').last).left - panel.left, lessThan(80));
   }, variant: windows);
 }

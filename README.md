@@ -68,7 +68,7 @@ flowchart LR
 | `lib/ui/`, `lib/theme/` | Pantallas, dibujos y tema |
 | `lib/app/` | Une todas las piezas |
 | `windows/runner/` | Una sola instancia y cerrar a la bandeja (C++) |
-| `test/` | 586 pruebas automáticas, incluidos flujos completos con la app entera |
+| `test/` | 589 pruebas automáticas, incluidos flujos completos con la app entera |
 
 **Paquetes principales:**
 - base de datos: `drift`, `sqlite3`;
