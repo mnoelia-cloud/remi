@@ -24,7 +24,8 @@ Remi es una app de recordatorios (fechas, deudas, pagos y más) para **una sola 
 | PC | `tray_manager`, `launch_at_startup`; la ventana la maneja el runner en C++ (una sola instancia, cerrar a la bandeja); Programador de tareas con `schtasks` |
 | Iconos | Calavera propia (`SkullPainter.skullPath`), generados con `tool/icons/make_icons_test.dart` para Android (`mipmap-*`) y Windows (`app_icon.ico`) |
 | Entorno | Llamar a Flutter siempre con `tool/flutter.ps1` (entorno fijo: si cambia, se recompilan los hooks nativos). Android SDK con plataformas 36 y 37.0, build-tools 36 y 37, NDK 28.2.13676358 y CMake 3.22.1 |
-| Smart App Control | Activado en la PC: bloquea cualquier .exe compilado localmente y sin firma (incluido `gen_snapshot` de Windows y `remi.exe`). El APK release sí compila. Decisión del usuario pendiente; nunca desactivarlo por él |
+| Smart App Control | El usuario lo desactivó (13 dic 2026) y se instaló el componente ATL: Windows compila. Remi para la PC corre desde una copia en `%USERPROFILE%\Remi`, no desde `build/` (registra el inicio con Windows y la tarea de las 00:00 con la ruta de su .exe). Nunca cambiar Smart App Control por el usuario |
+| Capturas | `tool/screens/render_screens_test.dart` dibuja la PC con los datos de ejemplo en 9 tamaños de pantalla y deja los PNG en `build/screens/`, para comparar con la maqueta del plan sin abrir la app |
 | Fechas | `intl` con `es`, `flutter_localizations` |
 | Fuentes | Incluidas en `assets/fonts` (OFL): `BebasNeue`, `Barlow` (400/500/600/700), `IMFellEnglish` (normal y cursiva) |
 
@@ -105,7 +106,13 @@ Termina cuando en la PC y en el S25: se crea el PIN, se desbloquea, la base est�
 - **líder**: une todo en `lib/main.dart` y `lib/app/`, compila para Windows y Android y actualiza este archivo.
 
 ### Estado (13 dic 2026)
-- Constructores, qa-tester y una ronda completa de correcciones del revisor terminadas: **579 pruebas pasan** (ninguna omitida) y `flutter analyze` sin problemas. Windows: bloqueado por Smart App Control y falta el componente ATL.
+- Constructores, qa-tester y una ronda completa de correcciones del revisor terminadas: **586 pruebas pasan** (ninguna omitida) y `flutter analyze` sin problemas. APK release y Windows release compilados; el usuario confirmó que Remi funciona en el celular y en la PC.
+- Rediseño de la PC igual a la maqueta del plan y adaptable:
+  - tres paneles desde 1000 px, con columnas proporcionales, la lista con ancho máximo y escala de hasta 1,3x desde 2200 px;
+  - dos paneles entre 700 y 999 px, con el detalle deslizante;
+  - una columna con menú por debajo de 700 px;
+  - en la PC nunca se usa el diseño del celular.
+- La prueba de tiempo de Argon2 exige el límite solo con `REMI_TIMING=1`, porque en la suite completa compite por CPU.
 - Revisión, todo **arreglado**:
   - rutas visibles sobre el bloqueo (`lib/app` las quita sin animación);
   - AutoLock cuenta la actividad en toda la app;
@@ -118,8 +125,8 @@ Termina cuando en la PC y en el S25: se crea el PIN, se desbloquea, la base est�
   - huella con `local_auth_android`, sin `local_auth`;
   - una base que no abre se puede apartar (renombrar) y empezar de cero.
 - **Falta:**
-  - volver a compilar el APK release;
-  - pruebas a mano en el S25 y en la PC (lista en el informe de qa-tester);
+  - pruebas a mano más finas en el S25 y en la PC (lista en el informe de qa-tester);
+  - conectar `personName` de `RemiHome` cuando haya datos de personas (fase 2);
   - **decidir:** ¿"Bloquear ahora" en Android debe pedir la huella al instante?
 - Pendientes conocidos para la fase 2:
   - `timeZone` vacío en recordatorios nuevos;

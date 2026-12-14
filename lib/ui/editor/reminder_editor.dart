@@ -37,6 +37,7 @@ Future<EditorOutcome?> showReminderEditor(
   RemiController controller, {
   Reminder? existing,
   ReminderType? initialType,
+  String? initialTitle,
 }) {
   if (isWideLayout(context)) {
     return showDialog<EditorOutcome>(
@@ -46,7 +47,12 @@ Future<EditorOutcome?> showReminderEditor(
         insetPadding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560, maxHeight: 800),
-          child: ReminderEditor(controller: controller, existing: existing, initialType: initialType),
+          child: ReminderEditor(
+            controller: controller,
+            existing: existing,
+            initialType: initialType,
+            initialTitle: initialTitle,
+          ),
         ),
       ),
     );
@@ -56,18 +62,32 @@ Future<EditorOutcome?> showReminderEditor(
       fullscreenDialog: true,
       builder: (_) => Scaffold(
         backgroundColor: RemiColors.panel,
-        body: ReminderEditor(controller: controller, existing: existing, initialType: initialType),
+        body: ReminderEditor(
+          controller: controller,
+          existing: existing,
+          initialType: initialType,
+          initialTitle: initialTitle,
+        ),
       ),
     ),
   );
 }
 
 class ReminderEditor extends StatefulWidget {
-  const ReminderEditor({super.key, required this.controller, this.existing, this.initialType});
+  const ReminderEditor({
+    super.key,
+    required this.controller,
+    this.existing,
+    this.initialType,
+    this.initialTitle,
+  });
 
   final RemiController controller;
   final Reminder? existing;
   final ReminderType? initialType;
+
+  /// Título ya escrito para uno nuevo (por ejemplo, desde el campo de la barra de la PC).
+  final String? initialTitle;
 
   @override
   State<ReminderEditor> createState() => _ReminderEditorState();
@@ -117,6 +137,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
     } else {
       final now = widget.controller.clock();
       _type = widget.initialType ?? ReminderType.tarea;
+      _title.text = widget.initialTitle?.trim() ?? '';
       final start = now.hour >= 22
           ? DateTime(now.year, now.month, now.day + 1, 9)
           : DateTime(now.year, now.month, now.day, now.hour + 1);

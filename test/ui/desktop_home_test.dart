@@ -24,7 +24,11 @@ void main() {
     expect(find.text(r'$350'), findsOneWidget); // tarjeta Deudas
 
     // Lista agrupada con título, cita y grupos.
-    expect(find.text('Sábado 12 de diciembre'), findsOneWidget);
+    // La fecha ya no va en la barra superior: queda junto al título de la lista.
+    expect(find.text('sábado 12 de diciembre'), findsOneWidget);
+    // Barra superior: campo de nuevo recordatorio y candado.
+    expect(find.text('Nuevo recordatorio: escribe el título y pulsa Enter'), findsOneWidget);
+    expect(find.byTooltip('Bloquear Remi'), findsOneWidget);
     expect(find.textContaining('Séneca'), findsOneWidget);
     expect(find.bySemanticsLabel('Vencidos, 2'), findsOneWidget);
     expect(find.bySemanticsLabel('Hoy, 3'), findsOneWidget);
@@ -88,8 +92,7 @@ void main() {
 
   testWidgets('PC: borrar desde el detalle y deshacer', (tester) async {
     final repo = await pumpRemi(tester);
-    await tester.tap(find.text('Juan te debe'));
-    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Juan te debe'));
     await tester.tap(find.text('Borrar'));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('delete:juan'));

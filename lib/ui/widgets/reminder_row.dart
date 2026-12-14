@@ -90,7 +90,7 @@ class ReminderRow extends StatelessWidget {
       color: selected ? RemiColors.panelHigh : Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: selected ? const BorderSide(color: RemiColors.hoverLine) : BorderSide.none,
+        side: selected ? const BorderSide(color: RemiColors.selectedLine) : BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
       child: Row(
@@ -165,6 +165,7 @@ class ReminderGroups extends StatelessWidget {
     required this.onToggleDone,
     required this.onOpen,
     this.selectedId,
+    this.countAtEnd = false,
   });
 
   final List<ReminderGroup> groups;
@@ -173,13 +174,16 @@ class ReminderGroups extends StatelessWidget {
   final void Function(Reminder r) onOpen;
   final String? selectedId;
 
+  /// Cantidad de cada grupo pegada a la derecha (PC, ver [GroupHeader.countAtEnd]).
+  final bool countAtEnd;
+
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final g in groups) ...[
-          GroupHeader(g.title, count: g.items.length, late: g.late),
+          GroupHeader(g.title, count: g.items.length, late: g.late, countAtEnd: countAtEnd),
           for (final r in g.items)
             ReminderRow(
               key: ValueKey('fila-${g.title}-${r.id}'),

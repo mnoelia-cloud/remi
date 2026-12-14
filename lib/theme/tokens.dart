@@ -68,6 +68,17 @@ abstract final class RemiColors {
   /// Borde al pasar el puntero.
   static const hoverLine = Color(0xFF4A4C52);
 
+  // ---- Barra superior y filas de la PC (maqueta `#win`). ----
+
+  /// Arriba del degradado de la barra superior de la PC.
+  static const barTop = Color(0xFF1B1C1F);
+
+  /// Abajo del degradado de la barra superior de la PC.
+  static const barBottom = Color(0xFF141517);
+
+  /// Borde de la fila elegida (`.row.on` en la maqueta).
+  static const selectedLine = Color(0xFF3C3E44);
+
   // Color de cada lista por defecto (cuadradito en "Mis listas").
   static const listPersonal = bone;
   static const listDinero = red;

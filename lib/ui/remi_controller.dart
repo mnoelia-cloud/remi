@@ -11,8 +11,12 @@ import '../domain/repository.dart';
 import 'views.dart';
 
 class RemiController extends ChangeNotifier {
-  RemiController({required this.repository, DateTime Function()? clock, this.onLock})
+  RemiController({required this.repository, DateTime Function()? clock, this.onLock, this.personName})
     : clock = clock ?? DateTime.now;
+
+  /// Nombre de una persona a partir de `Reminder.personId` (lo da quien tenga
+  /// las personas, desde la fase 2). Null o sin nombre = no se muestra "Persona".
+  String? Function(String personId)? personName;
 
   final ReminderRepository repository;
 

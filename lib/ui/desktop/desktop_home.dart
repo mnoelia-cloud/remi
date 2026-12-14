@@ -1,21 +1,72 @@
-// PC (ancho ≥ 1000): tres paneles como la maqueta `#win` del plan.
-// Izquierda: tarjetas, "Mis listas" y estado de seguridad. Centro: portada,
-// título, cita y lista agrupada. Derecha: detalle.
+// PC, como la maqueta `#win` del plan. Se adapta al tamaño de la ventana
+// (en píxeles lógicos, ya con la escala de Windows):
+// - 1000 o más: tres paneles (barra lateral, lista y detalle), con columnas
+//   proporcionales. Desde 2200 de ancho todo se ve un poco más grande.
+// - 700 a 999: barra lateral compacta y lista; el detalle se desliza desde la
+//   derecha y se cierra con Esc o con la X.
+// - Menos de 700: una columna; la barra lateral sale del botón de menú y el
+//   detalle ocupa toda la ventana.
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models.dart';
 import '../../theme/tokens.dart';
 import '../actions.dart';
-import '../art/chains.dart';
 import '../art/glyphs.dart';
-import '../art/scenes.dart';
-import '../art/skull.dart';
-import '../format.dart';
 import '../remi_controller.dart';
 import '../views.dart';
 import '../widgets/common.dart';
 import '../widgets/reminder_detail.dart';
-import '../widgets/reminder_row.dart';
+import 'desktop_list_panel.dart';
+import 'desktop_sidebar.dart';
+import 'desktop_top_bar.dart';
+
+/// Cómo se reparte la ventana de la PC.
+enum DesktopMode {
+  /// Barra lateral, lista y detalle.
+  threePanes,
+
+  /// Barra lateral compacta y lista; el detalle se desliza encima.
+  twoPanes,
+
+  /// Solo la lista; menú y detalle encima.
+  onePane,
+}
+
+/// Medidas de la PC para una ventana de [size] (ya dividida por [desktopScale]).
+class DesktopMetrics {
+  DesktopMetrics(Size size)
+    : mode = size.width >= kWideLayoutMinWidth
+          ? DesktopMode.threePanes
+          : (size.width >= 700 ? DesktopMode.twoPanes : DesktopMode.onePane),
+      sidebarWidth = size.width >= kWideLayoutMinWidth
+          ? (size.width * 0.19).clamp(250.0, 300.0)
+          : (size.width * 0.25).clamp(210.0, 250.0),
+      detailWidth = size.width >= kWideLayoutMinWidth
+          ? (size.width * 0.25).clamp(300.0, 420.0)
+          : (size.width >= 700 ? math.min(400.0, size.width * 0.55) : size.width),
+      // Con poca altura la portada es más baja, para que se vean más filas.
+      coverHeight = (size.height * 0.155).clamp(100.0, 170.0),
+      detailCoverHeight = (size.height * 0.135).clamp(90.0, 130.0),
+      // Las dos imágenes de la barra lateral: más bajas, o ninguna, con poca altura.
+      sidePictureHeight = size.height >= 860 ? 88 : (size.height >= 760 ? 50 : 0);
+
+  final DesktopMode mode;
+  final double sidebarWidth;
+  final double detailWidth;
+  final double coverHeight;
+  final double detailCoverHeight;
+  final double sidePictureHeight;
+}
+
+/// Escala de todo el diseño de la PC: 1 hasta 2200 de ancho; en pantallas más
+/// grandes, hasta 1,3 (sin pasar de lo que permite la altura).
+double desktopScale(Size size) {
+  if (size.width < 2200) return 1;
+  return math.min(math.min(size.width / 2000, size.height / 860), 1.3).clamp(1.0, 1.3);
+}
 
 class DesktopHome extends StatefulWidget {
   const DesktopHome({super.key});
@@ -29,6 +80,18 @@ class _DesktopHomeState extends State<DesktopHome> {
   String? _selectedId;
   bool _userChose = false;
 
+  /// El detalle deslizable está abierto (ventanas de menos de 1000).
+  bool _sheetOpen = false;
+
+  final _scaffold = GlobalKey<ScaffoldState>();
+  final _sheetFocus = FocusNode(debugLabel: 'detalle');
+
+  @override
+  void dispose() {
+    _sheetFocus.dispose();
+    super.dispose();
+  }
+
   void _select(String? id) {
     // Puede llegar después de cerrar el editor: si esta pantalla ya no está
     // (se achicó la ventana o se bloqueó), no hay nada que elegir.
@@ -38,6 +101,30 @@ class _DesktopHomeState extends State<DesktopHome> {
       _userChose = true;
     });
   }
+
+  /// Tocar una fila: la elige y, si la ventana es angosta, abre el detalle.
+  void _open(Reminder r) {
+    if (!mounted) return;
+    setState(() {
+      _selectedId = r.id;
+      _userChose = true;
+      _sheetOpen = true;
+    });
+    // El foco va al detalle para que Esc lo cierre.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _sheetOpen && _sheetFocus.context != null) _sheetFocus.requestFocus();
+    });
+  }
+
+  void _closeSheet() {
+    if (!mounted || !_sheetOpen) return;
+    setState(() => _sheetOpen = false);
+  }
+
+  void _setView(HomeView v) => setState(() {
+    _view = v;
+    _sheetOpen = false;
+  });
 
   void _toggle(Reminder r) {
     final c = RemiScope.read(context);
@@ -49,15 +136,45 @@ class _DesktopHomeState extends State<DesktopHome> {
     }
   }
 
+  void _newReminder([String? title]) =>
+      openEditor(context, initialTitle: title, onSaved: (r) => _select(r.id));
+
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final real = Size(box.maxWidth, box.maxHeight);
+        final scale = desktopScale(real);
+        if (scale == 1) return _page(context, real);
+        // Pantallas grandes: se dibuja en un tamaño menor y se agranda entero
+        // (letras y medidas), así nada queda diminuto.
+        final logical = real / scale;
+        return FittedBox(
+          fit: BoxFit.fill,
+          alignment: Alignment.topLeft,
+          child: SizedBox.fromSize(
+            size: logical,
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(size: logical),
+              child: Builder(builder: (context) => _page(context, logical)),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _page(BuildContext context, Size size) {
     final c = RemiScope.of(context);
     final now = c.clock();
+    final m = DesktopMetrics(size);
     final content = buildView(_view, c.all, now);
+    final threePanes = m.mode == DesktopMode.threePanes;
     final selectedId = _userChose
         ? _selectedId
-        : (content.items.isEmpty ? null : content.items.first.id);
+        : (threePanes && content.items.isNotEmpty ? content.items.first.id : null);
     final selected = c.find(selectedId);
+    final sheet = !threePanes && _sheetOpen && selected != null;
 
     Widget body;
     if (!c.loaded) {
@@ -65,426 +182,141 @@ class _DesktopHomeState extends State<DesktopHome> {
     } else if (c.failed) {
       body = const Center(child: EmptyNote('No se pudieron leer los recordatorios.'));
     } else {
-      body = Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: 250,
-            child: _Sidebar(
-              view: _view,
-              now: now,
-              onView: (v) => setState(() => _view = v),
-            ),
-          ),
-          Expanded(
-            child: _ListPanel(
-              content: content,
-              now: now,
-              selectedId: selectedId,
-              onOpen: (r) => _select(r.id),
-              onToggleDone: _toggle,
-              onNew: () => openEditor(context, onSaved: (r) => _select(r.id)),
-            ),
-          ),
-          SizedBox(width: 320, child: _DetailPanel(reminder: selected)),
-        ],
+      final list = DesktopListPanel(
+        content: content,
+        now: now,
+        selectedId: selectedId,
+        onOpen: _open,
+        onToggleDone: _toggle,
+        onNew: _newReminder,
+        coverHeight: m.coverHeight,
       );
-    }
-
-    return Scaffold(
-      backgroundColor: RemiColors.panelLow,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _TopBar(now: now, onLock: c.onLock),
-          Expanded(child: body),
-        ],
-      ),
-    );
-  }
-}
-
-class _TopBar extends StatelessWidget {
-  const _TopBar({required this.now, this.onLock});
-
-  final DateTime now;
-  final VoidCallback? onLock;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: const BoxDecoration(
-        color: RemiColors.panelLow,
-        border: Border(bottom: BorderSide(color: RemiColors.line)),
-      ),
-      child: Row(
-        children: [
-          const SkullMark(width: 24),
-          const SizedBox(width: 8),
-          Semantics(
-            header: true,
-            label: 'Remi',
-            excludeSemantics: true,
-            child: Text('REMI', style: t.displaySmall!.copyWith(fontSize: 27, letterSpacing: 1.35)),
-          ),
-          Expanded(
-            child: Text(
-              capitalize(longDate(now)),
-              textAlign: TextAlign.center,
-              style: t.titleSmall!.copyWith(color: RemiColors.muted),
-            ),
-          ),
-          if (onLock != null)
-            IconButton(
-              tooltip: 'Bloquear Remi',
-              onPressed: onLock,
-              icon: const RemiIcon(RemiGlyph.lock),
-              style: IconButton.styleFrom(
-                backgroundColor: RemiColors.panelHigh,
-                side: const BorderSide(color: RemiColors.line),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-            )
-          else
-            const SizedBox(width: 48),
-        ],
-      ),
-    );
-  }
-}
-
-class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.view, required this.now, required this.onView});
-
-  final HomeView view;
-  final DateTime now;
-  final ValueChanged<HomeView> onView;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = RemiScope.of(context);
-    final t = Theme.of(context).textTheme;
-    final smart = SmartView.values;
-
-    Widget tile(SmartView v) => _Tile(
-      view: v,
-      count: tileCount(v, c.all, now),
-      selected: view.smart == v,
-      onTap: () => onView(HomeView.smart(v)),
-    );
-
-    return Container(
-      decoration: const BoxDecoration(
-        color: RemiColors.panel,
-        border: Border(right: BorderSide(color: RemiColors.line)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(14),
-              children: [
-                for (var i = 0; i < smart.length; i += 2)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: tile(smart[i])),
-                          const SizedBox(width: 8),
-                          Expanded(child: i + 1 < smart.length ? tile(smart[i + 1]) : const SizedBox()),
-                        ],
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 2),
-                const Row(
-                  children: [
-                    Expanded(child: _SmallPicture(RemiScene.wall)),
-                    SizedBox(width: 8),
-                    Expanded(child: _SmallPicture(RemiScene.alley)),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      'Mis listas',
-                      style: t.labelMedium!.copyWith(color: RemiColors.muted, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-                for (final l in listsFor(c.all))
-                  _ListButton(
-                    info: l,
-                    selected: view.list == l.name,
-                    onTap: () => onView(HomeView.list(l.name)),
-                  ),
-              ],
-            ),
-          ),
-          const _SecurityStatus(),
-        ],
-      ),
-    );
-  }
-}
-
-class _Tile extends StatelessWidget {
-  const _Tile({required this.view, required this.count, required this.selected, required this.onTap});
-
-  final SmartView view;
-  final String count;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final fg = selected ? RemiColors.onRed : RemiColors.bone;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '${view.label}: $count',
-      excludeSemantics: true,
-      onTap: onTap,
-      child: Material(
-        color: selected ? RemiColors.red : RemiColors.panel2,
-        borderRadius: BorderRadius.circular(10),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 66),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      RemiIcon(view.glyph, size: 20, color: selected ? RemiColors.onRed : RemiColors.muted),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(count, style: t.displaySmall!.copyWith(fontSize: 28, color: fg)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(view.label, style: t.labelMedium!.copyWith(fontSize: 14, color: fg)),
-                ],
+      body = switch (m.mode) {
+        DesktopMode.threePanes => Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: m.sidebarWidth,
+              child: _withBorder(
+                DesktopSidebar(view: _view, now: now, onView: _setView, pictureHeight: m.sidePictureHeight),
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SmallPicture extends StatelessWidget {
-  const _SmallPicture(this.scene);
-
-  final RemiScene scene;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 88,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: RemiColors.line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: SceneArt(scene),
-    );
-  }
-}
-
-class _ListButton extends StatelessWidget {
-  const _ListButton({required this.info, required this.selected, required this.onTap});
-
-  final ListInfo info;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: 'Lista ${info.name}: ${info.pending} pendientes',
-      excludeSemantics: true,
-      onTap: onTap,
-      child: Material(
-        color: selected ? RemiColors.panel2 : Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: selected ? const BorderSide(color: RemiColors.red) : BorderSide.none,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
-                children: [
-                  Container(
-                    width: 12,
-                    height: 12,
-                    decoration: BoxDecoration(color: info.color, borderRadius: BorderRadius.circular(3)),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(info.name, style: t.bodyLarge!.copyWith(fontWeight: FontWeight.w500))),
-                  Text('${info.pending}', style: t.bodyMedium!.copyWith(color: RemiColors.muted)),
-                ],
-              ),
+            Expanded(child: _withBorder(list)),
+            SizedBox(
+              width: m.detailWidth,
+              child: _DetailPanel(reminder: selected, coverHeight: m.detailCoverHeight),
             ),
-          ),
+          ],
         ),
-      ),
-    );
-  }
-}
-
-class _SecurityStatus extends StatelessWidget {
-  const _SecurityStatus();
-
-  @override
-  Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodySmall;
-    Widget line(RemiGlyph g, String text) => Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        children: [
-          RemiIcon(g, size: 16, color: RemiColors.bone),
-          const SizedBox(width: 8),
-          Expanded(child: Text(text, style: style)),
-        ],
-      ),
-    );
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-      decoration: const BoxDecoration(border: Border(top: BorderSide(color: RemiColors.line))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          line(RemiGlyph.lock, 'Cifrado AES-256 · se bloquea solo al no usarlo'),
-          line(RemiGlyph.wifi, 'Sincronización con el S25: llega en la fase 3'),
-        ],
-      ),
-    );
-  }
-}
-
-class _ListPanel extends StatelessWidget {
-  const _ListPanel({
-    required this.content,
-    required this.now,
-    required this.selectedId,
-    required this.onOpen,
-    required this.onToggleDone,
-    required this.onNew,
-  });
-
-  final ViewContent content;
-  final DateTime now;
-  final String? selectedId;
-  final void Function(Reminder) onOpen;
-  final void Function(Reminder) onToggleDone;
-  final VoidCallback onNew;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Container(
-      decoration: const BoxDecoration(
-        color: RemiColors.panelLow,
-        border: Border(right: BorderSide(color: RemiColors.line)),
-      ),
-      child: Stack(
-        children: [
-          ListView(
-            padding: const EdgeInsets.only(bottom: 100),
+        DesktopMode.twoPanes => Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: m.sidebarWidth,
+              child: _withBorder(DesktopSidebar(view: _view, now: now, onView: _setView, compact: true)),
+            ),
+            Expanded(child: list),
+          ],
+        ),
+        DesktopMode.onePane => list,
+      };
+      if (sheet) {
+        // ClipRect: la sombra del panel no pasa por encima de la barra superior.
+        body = ClipRect(
+          child: Stack(
             children: [
-              CoverHeader(scene: content.scene, height: 132),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 40, 20, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 2,
-                      crossAxisAlignment: WrapCrossAlignment.end,
-                      children: [
-                        SectionTitle(content.title),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 5),
-                          child: Text(content.subtitle, style: t.bodyLarge!.copyWith(color: RemiColors.muted)),
-                        ),
-                      ],
+              body,
+              if (m.mode == DesktopMode.twoPanes)
+                Positioned.fill(
+                  child: Semantics(
+                    label: 'Cerrar detalle',
+                    button: true,
+                    onTap: _closeSheet,
+                    child: GestureDetector(
+                      onTap: _closeSheet,
+                      child: ColoredBox(color: RemiColors.shadow.withValues(alpha: 0.45)),
                     ),
-                    const SizedBox(height: 4),
-                    QuoteText(content.quote),
-                    if (content.isEmpty)
-                      const EmptyNote('Nada por aquí. Todo al día.')
-                    else
-                      ReminderGroups(
-                        groups: content.groups,
-                        now: now,
-                        selectedId: selectedId,
-                        onToggleDone: onToggleDone,
-                        onOpen: onOpen,
-                      ),
-                    const SizedBox(height: 26),
-                    const ChainOrnament(),
-                  ],
+                  ),
+                ),
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: 0,
+                width: m.detailWidth,
+                child: _SlideIn(
+                  child: Focus(
+                    focusNode: _sheetFocus,
+                    child: _DetailSheet(
+                      reminder: selected,
+                      coverHeight: m.detailCoverHeight,
+                      onClose: _closeSheet,
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
-          Positioned(
-            right: 20,
-            bottom: 20,
-            child: FloatingActionButton(
-              heroTag: null,
-              tooltip: 'Nuevo recordatorio',
-              onPressed: onNew,
-              child: const RemiIcon(RemiGlyph.plus, size: 24, color: RemiColors.onRed),
+        );
+      }
+    }
+
+    final drawer = m.mode == DesktopMode.onePane
+        ? Drawer(
+            width: math.min(300.0, size.width * 0.85),
+            backgroundColor: RemiColors.panel,
+            shape: const RoundedRectangleBorder(),
+            child: DesktopSidebar(
+              pictureHeight: m.sidePictureHeight,
+              view: _view,
+              now: now,
+              onView: (v) {
+                _setView(v);
+                _scaffold.currentState?.closeDrawer();
+              },
             ),
-          ),
-        ],
+          )
+        : null;
+
+    return CallbackShortcuts(
+      bindings: {if (sheet) const SingleActivator(LogicalKeyboardKey.escape): _closeSheet},
+      child: Scaffold(
+        key: _scaffold,
+        backgroundColor: RemiColors.panelLow,
+        drawer: drawer,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DesktopTopBar(
+              onQuickAdd: _newReminder,
+              onLock: c.onLock,
+              onMenu: drawer == null ? null : () => _scaffold.currentState?.openDrawer(),
+            ),
+            Expanded(child: body),
+          ],
+        ),
       ),
     );
   }
+
+  /// Línea fina a la derecha de un panel.
+  Widget _withBorder(Widget child) => DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: const BoxDecoration(border: Border(right: BorderSide(color: RemiColors.line))),
+    child: child,
+  );
 }
 
+/// Panel derecho fijo (tres paneles).
 class _DetailPanel extends StatelessWidget {
-  const _DetailPanel({required this.reminder});
+  const _DetailPanel({required this.reminder, required this.coverHeight});
 
   final Reminder? reminder;
+  final double coverHeight;
 
   @override
   Widget build(BuildContext context) {
     final r = reminder;
-    return Container(
+    return ColoredBox(
       color: RemiColors.panel,
       child: r == null
           ? const Padding(
@@ -493,8 +325,92 @@ class _DetailPanel extends StatelessWidget {
             )
           : ListView(
               padding: EdgeInsets.zero,
-              children: [ReminderDetailView(key: ValueKey('detalle-${r.id}'), reminder: r)],
+              children: [
+                ReminderDetailView(key: ValueKey('detalle-${r.id}'), reminder: r, coverHeight: coverHeight, panel: true),
+              ],
             ),
     );
   }
+}
+
+/// Detalle que se desliza encima de la lista (ventanas de menos de 1000).
+class _DetailSheet extends StatelessWidget {
+  const _DetailSheet({required this.reminder, required this.coverHeight, required this.onClose});
+
+  final Reminder reminder;
+  final double coverHeight;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = reminder;
+    return DecoratedBox(
+      // Sombra solo hacia la izquierda, sobre la lista.
+      decoration: BoxDecoration(
+        boxShadow: [
+          BoxShadow(color: RemiColors.shadow.withValues(alpha: 0.55), blurRadius: 24, offset: const Offset(-8, 0)),
+        ],
+      ),
+      child: Material(
+        color: RemiColors.panel,
+        shape: const Border(left: BorderSide(color: RemiColors.line)),
+        child: Stack(
+          children: [
+            ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                ReminderDetailView(
+                  key: ValueKey('detalle-${r.id}'),
+                  reminder: r,
+                  coverHeight: coverHeight,
+                  panel: true,
+                  // "Hecho", "Me pagó", "Borrar"…: el panel se cierra.
+                  onLeave: onClose,
+                ),
+              ],
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: OverlayIconButton(
+                tooltip: 'Cerrar detalle',
+                onPressed: onClose,
+                icon: const RemiIcon(RemiGlyph.close),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Entra deslizándose desde la derecha.
+class _SlideIn extends StatefulWidget {
+  const _SlideIn({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SlideIn> createState() => _SlideInState();
+}
+
+class _SlideInState extends State<_SlideIn> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  )..forward();
+
+  late final Animation<Offset> _offset = Tween(begin: const Offset(1, 0), end: Offset.zero).animate(
+    CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SlideTransition(position: _offset, child: widget.child);
 }

@@ -1,0 +1,365 @@
+// Barra lateral de la PC (`.side` de la maqueta): tarjetas inteligentes, dos
+// imágenes, "Mis listas" y el estado de seguridad. Todo se desplaza junto: con
+// poca altura el estado queda al final, sin tapar nada.
+import 'package:material_ui/material_ui.dart';
+
+import '../../theme/tokens.dart';
+import '../art/glyphs.dart';
+import '../art/scenes.dart';
+import '../remi_controller.dart';
+import '../views.dart';
+
+class DesktopSidebar extends StatelessWidget {
+  const DesktopSidebar({
+    super.key,
+    required this.view,
+    required this.now,
+    required this.onView,
+    this.compact = false,
+    this.pictureHeight = 88,
+  });
+
+  final HomeView view;
+  final DateTime now;
+  final ValueChanged<HomeView> onView;
+
+  /// Ventana mediana: tarjetas en una columna, sin imágenes.
+  final bool compact;
+
+  /// Alto de las dos imágenes (0 = sin imágenes, en pantallas bajas).
+  final double pictureHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = RemiScope.of(context);
+    final t = Theme.of(context).textTheme;
+    final smart = SmartView.values;
+
+    Widget tile(SmartView v) {
+      final count = tileCount(v, c.all, now);
+      final selected = view.smart == v;
+      void tap() => onView(HomeView.smart(v));
+      return compact
+          ? _CompactTile(view: v, count: count, selected: selected, onTap: tap)
+          : _Tile(view: v, count: count, selected: selected, onTap: tap);
+    }
+
+    final top = <Widget>[
+      if (compact)
+        for (final v in smart) Padding(padding: const EdgeInsets.only(bottom: 6), child: tile(v))
+      else ...[
+        for (var i = 0; i < smart.length; i += 2)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: tile(smart[i])),
+                  const SizedBox(width: 8),
+                  Expanded(child: i + 1 < smart.length ? tile(smart[i + 1]) : const SizedBox()),
+                ],
+              ),
+            ),
+          ),
+        if (pictureHeight > 0) ...[
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              Expanded(child: _SmallPicture(RemiScene.wall, height: pictureHeight)),
+              const SizedBox(width: 8),
+              Expanded(child: _SmallPicture(RemiScene.alley, height: pictureHeight)),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+      ],
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
+        child: Semantics(
+          header: true,
+          child: Text(
+            'Mis listas',
+            style: t.labelMedium!.copyWith(fontSize: 14, color: RemiColors.muted, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ),
+      for (final l in listsFor(c.all))
+        _ListButton(info: l, selected: view.list == l.name, onTap: () => onView(HomeView.list(l.name))),
+    ];
+
+    return ColoredBox(
+      color: RemiColors.panel,
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
+            sliver: SliverList.list(children: top),
+          ),
+          // Abajo si sobra lugar; al final de la lista si no (nunca encima).
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: Align(alignment: Alignment.bottomCenter, child: _SecurityStatus()),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tarjeta inteligente (`.tile`): icono arriba a la izquierda, número arriba a
+/// la derecha y la etiqueta abajo, en una línea (se achica si no entra).
+class _Tile extends StatelessWidget {
+  const _Tile({required this.view, required this.count, required this.selected, required this.onTap});
+
+  final SmartView view;
+  final String count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final fg = selected ? RemiColors.onRed : RemiColors.bone;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${view.label}: $count',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: selected ? RemiColors.red : RemiColors.panel2,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 66),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      RemiIcon(view.glyph, size: 20, color: selected ? RemiColors.onRed : RemiColors.muted),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(count, style: t.displaySmall!.copyWith(fontSize: 28, height: 1, color: fg)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      view.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: t.labelMedium!.copyWith(fontSize: 14, color: fg),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tarjeta inteligente en una fila (ventana mediana): icono, etiqueta y número.
+class _CompactTile extends StatelessWidget {
+  const _CompactTile({required this.view, required this.count, required this.selected, required this.onTap});
+
+  final SmartView view;
+  final String count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final fg = selected ? RemiColors.onRed : RemiColors.bone;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${view.label}: $count',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: selected ? RemiColors.red : RemiColors.panel2,
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(
+                children: [
+                  RemiIcon(view.glyph, size: 18, color: selected ? RemiColors.onRed : RemiColors.muted),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        view.label,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: t.labelMedium!.copyWith(fontSize: 14, color: fg),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(count, style: t.displaySmall!.copyWith(fontSize: 22, height: 1, color: fg)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SmallPicture extends StatelessWidget {
+  const _SmallPicture(this.scene, {required this.height});
+
+  final RemiScene scene;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: RemiColors.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SceneArt(scene),
+    );
+  }
+}
+
+/// Una lista (`.li`): cuadradito de color, nombre y cuántos pendientes.
+class _ListButton extends StatelessWidget {
+  const _ListButton({required this.info, required this.selected, required this.onTap});
+
+  final ListInfo info;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: 'Lista ${info.name}: ${info.pending} pendientes',
+        excludeSemantics: true,
+        onTap: onTap,
+        child: Material(
+          color: selected ? RemiColors.panel2 : Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: selected ? const BorderSide(color: RemiColors.red) : BorderSide.none,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            hoverColor: RemiColors.panelHigh,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(color: info.color, borderRadius: BorderRadius.circular(3)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        info.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.bodyLarge!.copyWith(fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text('${info.pending}', style: t.bodyMedium!.copyWith(fontSize: 14, color: RemiColors.muted)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Estado de seguridad (`.stat`), con una línea arriba.
+class _SecurityStatus extends StatelessWidget {
+  const _SecurityStatus();
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodySmall!.copyWith(color: RemiColors.muted);
+    // Dos renglones fijos (qué y cómo), así no se parte en cualquier palabra.
+    Widget line(RemiGlyph g, String title, String detail) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: RemiIcon(g, size: 16, color: RemiColors.bone),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: title, style: const TextStyle(color: RemiColors.bone)),
+                  TextSpan(text: '\n$detail'),
+                ],
+              ),
+              style: style,
+            ),
+          ),
+        ],
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: RemiColors.line))),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          line(RemiGlyph.lock, 'Cifrado AES-256', 'Se bloquea solo al no usarlo'),
+          line(RemiGlyph.wifi, 'Sincronización con el S25', 'Llega en la fase 3'),
+        ],
+      ),
+    );
+  }
+}

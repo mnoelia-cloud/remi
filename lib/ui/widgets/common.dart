@@ -1,5 +1,6 @@
 // Piezas del estilo visual del plan: títulos con serifa y "† |", citas en
 // cursiva, encabezados de grupo con cadena, portadas con la calavera y etiquetas.
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/tokens.dart';
@@ -11,7 +12,16 @@ import '../views.dart';
 /// Ancho desde el que se usa la PC de tres paneles.
 const double kWideLayoutMinWidth = 1000;
 
-bool isWideLayout(BuildContext context) => MediaQuery.sizeOf(context).width >= kWideLayoutMinWidth;
+/// Windows, Linux o macOS: siempre el diseño de PC, aunque la ventana sea angosta.
+bool isDesktopPlatform() => switch (defaultTargetPlatform) {
+  TargetPlatform.windows || TargetPlatform.linux || TargetPlatform.macOS => true,
+  _ => false,
+};
+
+/// Diseño de PC: en una computadora siempre; en el celular o la tableta, desde
+/// [kWideLayoutMinWidth] de ancho.
+bool isWideLayout(BuildContext context) =>
+    isDesktopPlatform() || MediaQuery.sizeOf(context).width >= kWideLayoutMinWidth;
 
 /// Título de sección con serifa: "† | Hoy" (la cruz y la barra en rojo).
 class SectionTitle extends StatelessWidget {
@@ -63,11 +73,15 @@ class QuoteText extends StatelessWidget {
 /// Encabezado de grupo: etiqueta "† Vencidos", cantidad a la derecha y una
 /// cadena debajo (`.grp` en la maqueta). Los vencidos van en rojo.
 class GroupHeader extends StatelessWidget {
-  const GroupHeader(this.title, {super.key, this.count, this.late = false});
+  const GroupHeader(this.title, {super.key, this.count, this.late = false, this.countAtEnd = false});
 
   final String title;
   final int? count;
   final bool late;
+
+  /// Cantidad pegada al borde derecho, como en la maqueta (PC). El celular
+  /// conserva por ahora su aspecto de la fase 1.
+  final bool countAtEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -85,6 +99,9 @@ class GroupHeader extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              // Con countAtEnd la etiqueta ocupa lo que necesita y la cantidad
+              // queda al final; si no, el Spacer reparte el espacio con la etiqueta.
+              mainAxisAlignment: countAtEnd ? MainAxisAlignment.spaceBetween : MainAxisAlignment.start,
               children: [
                 Flexible(
                   child: Container(
@@ -104,7 +121,7 @@ class GroupHeader extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Spacer(),
+                if (countAtEnd) const SizedBox(width: 12) else const Spacer(),
                 if (count != null)
                   Text(
                     '$count',

@@ -3,7 +3,9 @@
 //
 //   RemiHome(repository: repo, onLock: lockNow)
 //
-// Ancho ≥ 1000: tres paneles (PC). Menor: pestañas (celular).
+// En Windows, Linux o macOS siempre se ve la PC (DesktopHome), que se adapta al
+// ancho de la ventana. En Android o iOS: desde 1000 de ancho la PC; si no, las
+// pestañas del celular (MobileHome).
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -17,7 +19,7 @@ import 'widgets/common.dart';
 export 'localization.dart';
 
 class RemiHome extends StatefulWidget {
-  const RemiHome({super.key, required this.repository, this.onLock, this.clock});
+  const RemiHome({super.key, required this.repository, this.onLock, this.clock, this.personName});
 
   /// Única fuente de datos de la interfaz.
   final ReminderRepository repository;
@@ -28,6 +30,10 @@ class RemiHome extends StatefulWidget {
   /// Hora actual; por defecto [DateTime.now]. Las pruebas pasan una fija.
   final DateTime Function()? clock;
 
+  /// Opcional: nombre de la persona de un recordatorio (`personId`), para la
+  /// fila "Persona" del detalle. Sin esto, esa fila no aparece.
+  final String? Function(String personId)? personName;
+
   @override
   State<RemiHome> createState() => _RemiHomeState();
 }
@@ -36,8 +42,12 @@ class _RemiHomeState extends State<RemiHome> {
   late RemiController _controller;
   Timer? _ticker;
 
-  RemiController _create() =>
-      RemiController(repository: widget.repository, clock: widget.clock, onLock: widget.onLock)..start();
+  RemiController _create() => RemiController(
+    repository: widget.repository,
+    clock: widget.clock,
+    onLock: widget.onLock,
+    personName: widget.personName,
+  )..start();
 
   @override
   void initState() {
@@ -57,7 +67,8 @@ class _RemiHomeState extends State<RemiHome> {
       final lockChanged = (old.onLock == null) != (widget.onLock == null);
       _controller
         ..clock = widget.clock ?? DateTime.now
-        ..onLock = widget.onLock;
+        ..onLock = widget.onLock
+        ..personName = widget.personName;
       if (lockChanged) {
         // Mostrar u ocultar el candado después de este cuadro.
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -79,8 +90,9 @@ class _RemiHomeState extends State<RemiHome> {
     return RemiScope(
       controller: _controller,
       child: LayoutBuilder(
-        builder: (context, box) =>
-            box.maxWidth >= kWideLayoutMinWidth ? const DesktopHome() : const MobileHome(),
+        builder: (context, box) => isDesktopPlatform() || box.maxWidth >= kWideLayoutMinWidth
+            ? const DesktopHome()
+            : const MobileHome(),
       ),
     );
   }

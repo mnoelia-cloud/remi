@@ -1,6 +1,6 @@
 // Detalle de un recordatorio: portada según el tipo, título, monto, datos y
-// acciones (hecho, posponer, editar, borrar). Panel derecho en la PC y página
-// propia en el celular.
+// acciones (hecho, posponer, editar, borrar). Panel en la PC (`.det` de la
+// maqueta) y página propia en el celular.
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models.dart';
@@ -19,14 +19,19 @@ class ReminderDetailView extends StatelessWidget {
     required this.reminder,
     this.coverHeight = 116,
     this.onLeave,
+    this.panel = false,
   });
 
   final Reminder reminder;
   final double coverHeight;
 
   /// Se llama antes de marcar hecho, volver a pendiente o borrar (el celular
-  /// cierra la página del detalle).
+  /// cierra la página del detalle; la PC angosta cierra el panel).
   final VoidCallback? onLeave;
+
+  /// Estilo del panel de la PC: botones como los de la maqueta (`.acts`), que
+  /// se acomodan según el ancho. El celular usa el estilo de siempre.
+  final bool panel;
 
   @override
   Widget build(BuildContext context) {
@@ -38,12 +43,15 @@ class ReminderDetailView extends StatelessWidget {
     final late = isOverdue(r, now);
     final amount = displayAmount(r);
     final repeat = describeRepeat(r.repeat, r.due);
+    final personId = r.personId;
+    final person = personId == null ? null : c.personName?.call(personId)?.trim();
 
     final facts = <(String, String, bool)>[
       (late ? 'Venció' : 'Vence', dueLine(r, now), late),
       if (done) ('Estado', 'Hecho', false),
       if (repeat != null) ('Repite', repeat, false),
       ('Avisos', describeAlerts(r), false),
+      if (person != null && person.isNotEmpty) ('Persona', person, false),
       ('Lista', r.listName, false),
       if (r.notes.trim().isNotEmpty) ('Notas', r.notes.trim(), false),
     ];
@@ -68,6 +76,8 @@ class ReminderDetailView extends StatelessWidget {
         child: const Text('Borrar'),
       ),
     ];
+
+    final valueStyle = panel ? t.bodyMedium!.copyWith(fontSize: 15) : t.bodyMedium!;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -119,13 +129,13 @@ class ReminderDetailView extends StatelessWidget {
                       children: [
                         Padding(
                           padding: const EdgeInsets.only(right: 12, bottom: 6),
-                          child: Text(label, style: t.bodyMedium!.copyWith(color: RemiColors.muted)),
+                          child: Text(label, style: valueStyle.copyWith(color: RemiColors.muted)),
                         ),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Text(
                             value,
-                            style: t.bodyMedium!.copyWith(
+                            style: valueStyle.copyWith(
                               color: red ? RemiColors.redText : RemiColors.bone,
                               fontWeight: red ? FontWeight.w700 : null,
                             ),
@@ -138,6 +148,10 @@ class ReminderDetailView extends StatelessWidget {
               const SizedBox(height: 16),
               LayoutBuilder(
                 builder: (context, box) {
+                  if (panel) {
+                    return _ButtonGrid(perRow: _buttonsPerRow(box.maxWidth, buttons.length), children: buttons);
+                  }
+                  // Celular: de a dos, a media columna (como en la fase 1).
                   final half = (box.maxWidth - 8) / 2;
                   return Wrap(
                     spacing: 8,
@@ -149,6 +163,48 @@ class ReminderDetailView extends StatelessWidget {
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Cuántos botones por fila en el panel de la PC: como `flex: 1 1 120px` de la
+/// maqueta, pero sin dejar uno solo abajo (4 botones van de a 2).
+int _buttonsPerRow(double width, int count) {
+  const minWidth = 120.0, gap = 8.0;
+  var n = ((width + gap) / (minWidth + gap)).floor().clamp(1, count);
+  if (count == 4 && n == 3) n = 2;
+  return n;
+}
+
+/// Botones en filas de [perRow]; la última fila se estira para llenar el ancho.
+class _ButtonGrid extends StatelessWidget {
+  const _ButtonGrid({required this.perRow, required this.children});
+
+  final int perRow;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    const gap = 8.0;
+    final rows = <List<Widget>>[
+      for (var i = 0; i < children.length; i += perRow)
+        children.sublist(i, (i + perRow).clamp(0, children.length)),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var r = 0; r < rows.length; r++) ...[
+          if (r > 0) const SizedBox(height: gap),
+          Row(
+            children: [
+              for (var i = 0; i < rows[r].length; i++) ...[
+                if (i > 0) const SizedBox(width: gap),
+                Expanded(child: rows[r][i]),
+              ],
+            ],
+          ),
+        ],
       ],
     );
   }

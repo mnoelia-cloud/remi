@@ -5,8 +5,7 @@ Remi es una app personal para **Android y Windows** que ayuda a recordar cada d�
 Todo queda **cifrado en tus propios dispositivos**. No hay nube, ni cuentas, ni publicidad, ni analíticas. Remi no se conecta a internet y usarla cuesta **$0**.
 
 > **Estado:** en desarrollo. Fase 1 de 4 («Base segura»).
-> - El APK de Android compila.
-> - La versión de Windows está escrita y pendiente de compilarse en la PC final.
+> - Funciona en Android y en Windows.
 
 ---
 
@@ -42,7 +41,7 @@ Tema oscuro inspirado en el estilo de *The Punisher*: negro mate, gris metal, bl
 
 - **Dibujos propios:** la calavera y las escenas nocturnas (ciudad con lluvia, cadenas, persianas, farol) se dibujan por código. No usa logos ni imágenes de terceros.
 - **Fuentes:** Bebas Neue, Barlow e IM Fell English, todas con licencia OFL.
-- **PC:** tres paneles, inspirados en Recordatorios de Apple y mejorados: tarjetas inteligentes, la lista agrupada y el detalle.
+- **PC:** tres paneles, inspirados en Recordatorios de Apple y mejorados: tarjetas inteligentes, la lista agrupada y el detalle. Se adapta al tamaño de la pantalla: en una ventana angosta pasa a dos paneles o a una columna, y en pantallas 2K o ultra anchas agranda todo un poco y limita el ancho de la lista.
 - **Celular:** pestañas abajo (Hoy · Calendario · + · Dinero · Ajustes).
 
 El plan completo, con maquetas interactivas, está en [`docs/plan-remi.html`](docs/plan-remi.html). Descárgalo y ábrelo en el navegador.
@@ -69,7 +68,7 @@ flowchart LR
 | `lib/ui/`, `lib/theme/` | Pantallas, dibujos y tema |
 | `lib/app/` | Une todas las piezas |
 | `windows/runner/` | Una sola instancia y cerrar a la bandeja (C++) |
-| `test/` | 579 pruebas automáticas, incluidos flujos completos con la app entera |
+| `test/` | 586 pruebas automáticas, incluidos flujos completos con la app entera |
 
 **Paquetes principales:**
 - base de datos: `drift`, `sqlite3`;

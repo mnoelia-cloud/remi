@@ -215,12 +215,19 @@ Future<void> openEditor(
   BuildContext context, {
   Reminder? existing,
   ReminderType? initialType,
+  String? initialTitle,
   ValueChanged<Reminder>? onSaved,
 }) async {
   final c = RemiScope.read(context);
   final m = ScaffoldMessenger.of(context);
   final wide = isWideLayout(context);
-  final outcome = await showReminderEditor(context, c, existing: existing, initialType: initialType);
+  final outcome = await showReminderEditor(
+    context,
+    c,
+    existing: existing,
+    initialType: initialType,
+    initialTitle: initialTitle,
+  );
   // null = se cerró sin guardar (o se quitó al bloquear). Si se bloqueó, nada más.
   if (outcome == null || _gone(c, m)) return;
   switch (outcome) {
