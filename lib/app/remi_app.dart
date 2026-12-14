@@ -6,15 +6,18 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/data.dart';
 import '../domain/models.dart';
+import '../domain/money.dart';
 import '../domain/repository.dart';
 import '../notify/notify.dart';
 import '../security/security.dart';
 import '../theme/remi_theme.dart';
 import '../theme/tokens.dart';
+import '../ui/remi_controller.dart' show UrlOpener;
 import '../ui/remi_home.dart';
 
 /// Abre el repositorio con la clave de la base que entrega LockGate.
@@ -24,17 +27,31 @@ typedef OpenRepository = Future<ReminderRepository> Function(List<int> dbKey);
 /// Devuelve la ruta nueva o null si no había base.
 typedef SetAsideDatabase = Future<String?> Function();
 
-/// Lo normal: la base cifrada en la carpeta de soporte de la app.
-Future<ReminderRepository> openDeviceRepository(List<int> dbKey) async {
-  final db = await openRemiDatabase(key: dbKey);
+/// Lo normal: la base cifrada en la carpeta de soporte de la app. Las pruebas
+/// pueden pasar otra [path] (una carpeta temporal).
+///
+/// Devuelve un [RemiStore]: recordatorios, personas, pagos y preferencias.
+Future<RemiStore> openDeviceRepository(List<int> dbKey, {String? path}) async {
+  final zone = await _localZoneName();
+  final db = await openRemiDatabase(key: dbKey, path: path);
   try {
     final deviceId = await db.ensureThisDevice(
       platform: kIsWeb ? 'web' : Platform.operatingSystem,
     );
-    return DriftReminderRepository(db, deviceId: deviceId);
+    return DriftReminderRepository(db, deviceId: deviceId, localTimeZone: () => zone);
   } catch (_) {
     await db.close();
     rethrow;
+  }
+}
+
+/// Zona horaria IANA de este equipo ("America/Argentina/Buenos_Aires"), que se
+/// guarda en los recordatorios nuevos. Vacía si no se puede saber.
+Future<String> _localZoneName() async {
+  try {
+    return (await FlutterTimezone.getLocalTimezone()).identifier;
+  } catch (_) {
+    return '';
   }
 }
 
@@ -47,6 +64,8 @@ class RemiApp extends StatefulWidget {
     this.openRepository = openDeviceRepository,
     this.setAsideDatabase = setAsideRemiDatabase,
     this.autoLockAfter = const Duration(minutes: 5),
+    this.clock,
+    this.openUrl,
   });
 
   final NotificationService notifications;
@@ -66,6 +85,13 @@ class RemiApp extends StatefulWidget {
 
   /// Bloqueo por inactividad (`null` lo desactiva).
   final Duration? autoLockAfter;
+
+  /// Hora "de ahora" para las pantallas (las pruebas pasan una fija).
+  final DateTime Function()? clock;
+
+  /// Quién abre WhatsApp y SMS (las pruebas pasan uno falso). Por defecto,
+  /// url_launcher, que solo acepta whatsapp: y sms:.
+  final UrlOpener? openUrl;
 
   @override
   State<RemiApp> createState() => _RemiAppState();
@@ -133,6 +159,8 @@ class _RemiAppState extends State<RemiApp> {
           shell: widget.shell,
           openRepository: widget.openRepository,
           setAsideDatabase: widget.setAsideDatabase,
+          clock: widget.clock,
+          openUrl: widget.openUrl,
         ),
       ),
     );
@@ -177,6 +205,8 @@ class UnlockedSession extends StatefulWidget {
     this.shell,
     this.openRepository = openDeviceRepository,
     this.setAsideDatabase = setAsideRemiDatabase,
+    this.clock,
+    this.openUrl,
   });
 
   final List<int> dbKey;
@@ -185,6 +215,8 @@ class UnlockedSession extends StatefulWidget {
   final DesktopShell? shell;
   final OpenRepository openRepository;
   final SetAsideDatabase setAsideDatabase;
+  final DateTime Function()? clock;
+  final UrlOpener? openUrl;
 
   @override
   State<UnlockedSession> createState() => _UnlockedSessionState();
@@ -230,6 +262,27 @@ class _UnlockedSessionState extends State<UnlockedSession> {
   final Set<Future<void>> _inFlight = {};
   bool _disposed = false;
 
+  /// Ids de recordatorios que hay que abrir porque se tocó su aviso. Los
+  /// toques con Remi bloqueado llegan antes de que exista la pantalla: el
+  /// último espera en [_pendingOpen] hasta que alguien escucha.
+  late final StreamController<String> _openReminder = StreamController<String>.broadcast(
+    onListen: () {
+      final id = _pendingOpen;
+      _pendingOpen = null;
+      if (id != null) scheduleMicrotask(() => _emitOpen(id));
+    },
+  );
+  String? _pendingOpen;
+
+  void _emitOpen(String id) {
+    if (_openReminder.isClosed) return;
+    if (_openReminder.hasListener) {
+      _openReminder.add(id);
+    } else {
+      _pendingOpen = id;
+    }
+  }
+
   void _handleAction(ReminderRepository repo, NotificationAction a) {
     final op = _onAction(repo, a);
     _inFlight.add(op);
@@ -244,6 +297,11 @@ class _UnlockedSessionState extends State<UnlockedSession> {
   Future<void> _onAction(ReminderRepository repo, NotificationAction a) async {
     try {
       final id = a.reminderId;
+      // Tocar el aviso de un recordatorio lo abre (el resumen solo abre Remi).
+      if (a.kind == NotificationActionKind.abrir && id != null) {
+        _emitOpen(id);
+        return;
+      }
       if (a.kind == NotificationActionKind.hecho && id != null) {
         final r = await repo.byId(id);
         final avisado = a.occurrence;
@@ -261,6 +319,12 @@ class _UnlockedSessionState extends State<UnlockedSession> {
     }
   }
 
+  /// Vuelve a intentar abrir la base (p. ej. si otro programa la tenía tomada).
+  void _retry() {
+    setState(() => _error = null);
+    _open();
+  }
+
   Future<void> _askAndroidPermissions() async {
     if (kIsWeb || !Platform.isAndroid || _askedPermissions) return;
     _askedPermissions = true;
@@ -275,6 +339,7 @@ class _UnlockedSessionState extends State<UnlockedSession> {
   @override
   void dispose() {
     _disposed = true;
+    _openReminder.close();
     _activeSub?.cancel();
     _actionSub?.cancel();
     widget.shell?.onQuit = null;
@@ -290,7 +355,17 @@ class _UnlockedSessionState extends State<UnlockedSession> {
   Widget build(BuildContext context) {
     final repo = _repo;
     if (repo != null) {
-      return RemiHome(repository: repo, onLock: widget.lockNow);
+      // El repositorio real es un RemiStore (también personas, pagos y
+      // preferencias); uno de pruebas que no lo sea deja Dinero en aviso.
+      return RemiHome(
+        repository: repo,
+        money: repo is MoneyRepository ? repo as MoneyRepository : null,
+        settings: repo is SettingsStore ? repo as SettingsStore : null,
+        openReminder: _openReminder.stream,
+        clock: widget.clock,
+        openUrl: widget.openUrl,
+        onLock: widget.lockNow,
+      );
     }
     final error = _error;
     return Material(
@@ -332,6 +407,8 @@ class _UnlockedSessionState extends State<UnlockedSession> {
                 child: const Text('Apartar la base anterior y empezar de cero'),
               ),
             ],
+            const SizedBox(height: 12),
+            TextButton(onPressed: _retry, child: const Text('Reintentar')),
           ],
         ),
       ),

@@ -6,6 +6,7 @@ import '../../domain/models.dart';
 import '../../theme/tokens.dart';
 import '../art/glyphs.dart';
 import '../format.dart';
+import '../remi_controller.dart';
 import '../views.dart';
 import 'common.dart';
 
@@ -76,12 +77,17 @@ class ReminderRow extends StatelessWidget {
     final done = r.status == ReminderStatus.hecho;
     final late = isOverdue(r, now);
     final due = relativeDue(r, now);
-    final amount = displayAmount(r);
-    final amountText = amount == null ? null : formatMoney(amount, currency: r.currency);
+    // Con el controlador: saldo de las deudas y el ojito.
+    final c = RemiScope.maybeOf(context);
+    final amount = c == null ? displayAmount(r) : c.amountFor(r);
+    final amountText = amount == null
+        ? null
+        : (c?.moneyLabel(amount, r.currency) ?? formatMoney(amount, currency: r.currency));
+    final hidden = c?.hideAmounts ?? false;
     final semantic = [
       r.title,
       r.type.label,
-      ?amountText,
+      if (amountText != null) hidden ? 'Monto oculto' : amountText,
       '${late ? 'Venció' : 'Vence'} $due',
       if (done) 'Hecho',
     ].join('. ');
@@ -183,7 +189,7 @@ class ReminderGroups extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final g in groups) ...[
-          GroupHeader(g.title, count: g.items.length, late: g.late, countAtEnd: countAtEnd),
+          GroupHeader(g.title, count: g.items.length, late: g.late, countAtEnd: countAtEnd, trailing: g.trailing),
           for (final r in g.items)
             ReminderRow(
               key: ValueKey('fila-${g.title}-${r.id}'),

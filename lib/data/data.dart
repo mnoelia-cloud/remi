@@ -13,5 +13,5 @@ export 'db/open_database.dart'
         WrongDatabaseKeyException;
 export 'drift_repository.dart';
 export 'in_memory_repository.dart';
-export 'repository_rules.dart' show ReminderStore;
+export 'repository_rules.dart' show ReminderStore, RemiStore, kSettlementNote;
 export 'sample_data.dart';

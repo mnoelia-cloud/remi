@@ -1,5 +1,5 @@
 // Celular (ancho < 1000): pestañas Hoy · Calendario · (+) · Dinero · Ajustes.
-// Calendario (fase 4) y Dinero (fase 2) solo muestran un aviso por ahora.
+// Calendario (fase 4) solo muestra un aviso por ahora.
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models.dart';
@@ -10,6 +10,8 @@ import '../art/chains.dart';
 import '../art/glyphs.dart';
 import '../art/scenes.dart';
 import '../format.dart';
+import '../money/money_tab.dart';
+import '../money/people_screen.dart';
 import '../remi_controller.dart';
 import '../views.dart';
 import '../widgets/common.dart';
@@ -25,9 +27,24 @@ class MobileHome extends StatefulWidget {
 
 class _MobileHomeState extends State<MobileHome> {
   int _tab = 0;
+  bool _openScheduled = false;
+
+  /// Abrir un recordatorio desde afuera (por ejemplo, al tocar un aviso): se
+  /// abre su detalle.
+  void _openRequested(RemiController c) {
+    if (c.pendingOpen == null || _openScheduled) return;
+    _openScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openScheduled = false;
+      if (!mounted || c.isDisposed) return;
+      final r = c.takeOpenRequest();
+      if (r != null) openReminderPage(context, r);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    _openRequested(RemiScope.of(context));
     final body = switch (_tab) {
       0 => const TodayTab(),
       1 => const ComingSoonTab(
@@ -36,12 +53,7 @@ class _MobileHomeState extends State<MobileHome> {
         quote: Quote('Ninguna gran cosa se hace de repente.', 'Epicteto'),
         message: 'El mes con un punto por cada tipo de recordatorio. Llega en la fase 4.',
       ),
-      2 => const ComingSoonTab(
-        title: 'Dinero',
-        scene: RemiScene.chains,
-        quote: Quote('Las cuentas claras conservan la amistad.', 'refrán'),
-        message: '«Me deben» y «Debo», con el total y las facturas del mes. Llega en la fase 2.',
-      ),
+      2 => const MoneyTab(),
       _ => const SettingsTab(),
     };
     return Scaffold(
@@ -187,7 +199,7 @@ class TodayTab extends StatelessWidget {
     final now = c.clock();
     if (!c.loaded) return const Center(child: CircularProgressIndicator());
     final DaySummary summary = summarize(c.all, now);
-    final content = buildView(HomeView.hoy, c.all, now);
+    final content = buildView(HomeView.hoy, c.all, now, payments: c.payments, fmt: c.moneyLabel);
 
     void toggle(Reminder r) {
       final m = ScaffoldMessenger.of(context);
@@ -428,8 +440,31 @@ class SettingsTab extends StatelessWidget {
               ],
               const GroupHeader('Avisos'),
               row('Notificaciones', 'Discretas: solo cantidades, sin nombres ni montos'),
+              if (c.hasMoney) ...[
+                const GroupHeader('Dinero'),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Ocultar montos', style: t.bodyLarge),
+                  subtitle: Text(
+                    'Muestra •••• en lugar de cada monto',
+                    style: t.bodyMedium!.copyWith(color: RemiColors.muted),
+                  ),
+                  value: c.hideAmounts,
+                  onChanged: (v) => c.setHideAmounts(v),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  minTileHeight: 48,
+                  leading: const RemiIcon(RemiGlyph.person, size: 20, color: RemiColors.muted),
+                  title: Text('Personas', style: t.bodyLarge),
+                  subtitle: Text(
+                    'Nombre, teléfono y notas de a quién le prestas',
+                    style: t.bodyMedium!.copyWith(color: RemiColors.muted),
+                  ),
+                  onTap: () => openPeople(context),
+                ),
+              ],
               const GroupHeader('Próximamente'),
-              row('Modo discreto y Dinero', 'Fase 2'),
               row('Sincronización con la PC', 'Fase 3'),
               row('Escritura rápida y calendario', 'Fase 4'),
               const SizedBox(height: 26),

@@ -51,11 +51,34 @@ String whenText(DateTime t, DateTime now) =>
     dayDiff(now, t) == 0 ? 'hoy ${hm(t)}' : '${shortDate(t, now: now)} · ${hm(t)}';
 
 /// Aviso abajo con "Deshacer" opcional; se va solo a los 5 segundos.
-void showRemiSnack(ScaffoldMessengerState m, String text, {VoidCallback? onUndo, bool wide = false}) {
+///
+/// Si el texto lleva un monto, se pasa [controller] y [live], que lo vuelve a
+/// escribir cada vez que cambia el controlador: si se cierra el ojito con el
+/// aviso a la vista, el monto pasa a "••••".
+void showRemiSnack(
+  ScaffoldMessengerState m,
+  String text, {
+  VoidCallback? onUndo,
+  bool wide = false,
+  RemiController? controller,
+  String Function()? live,
+}) {
   m.hideCurrentSnackBar();
+  final c = controller;
+  var last = text;
+  final Widget content = c == null || live == null
+      ? Text(text)
+      : ListenableBuilder(
+          listenable: c,
+          // Tras bloquear (controlador desmontado) queda el último texto.
+          builder: (context, _) {
+            if (!c.isDisposed) last = live();
+            return Text(last);
+          },
+        );
   m.showSnackBar(
     SnackBar(
-      content: Text(text),
+      content: content,
       duration: const Duration(seconds: 5),
       persist: false,
       width: wide ? 460 : null,
@@ -67,6 +90,13 @@ void showRemiSnack(ScaffoldMessengerState m, String text, {VoidCallback? onUndo,
 /// Después de un `await`: si se bloqueó Remi (el controlador se desmontó) o ya
 /// no hay dónde mostrar avisos, no se sigue (ni avisos, ni más escrituras).
 bool _gone(RemiController c, ScaffoldMessengerState m) => c.isDisposed || !m.mounted;
+
+/// Para otras acciones (pagos, personas): ver [_gone].
+bool remiGone(RemiController c, ScaffoldMessengerState m) => _gone(c, m);
+
+/// Para el "Deshacer" de otras acciones: si falla, avisa sin romper nada.
+void remiGuard(RemiController c, ScaffoldMessengerState m, Future<Object?> f, {bool wide = false}) =>
+    _guard(c, m, f, wide: wide);
 
 void _guard(RemiController c, ScaffoldMessengerState m, Future<Object?> f, {bool wide = false}) {
   unawaited(

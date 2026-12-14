@@ -16,6 +16,7 @@ import '../../domain/models.dart';
 import '../../theme/tokens.dart';
 import '../actions.dart';
 import '../art/glyphs.dart';
+import '../money/people_screen.dart';
 import '../remi_controller.dart';
 import '../views.dart';
 import '../widgets/common.dart';
@@ -146,6 +147,21 @@ class _DesktopHomeState extends State<DesktopHome> {
     }
   }
 
+  bool _openScheduled = false;
+
+  /// Abrir un recordatorio desde afuera (por ejemplo, al tocar un aviso): se
+  /// elige y, si la ventana es angosta, se abre su detalle.
+  void _openRequested(RemiController c) {
+    if (c.pendingOpen == null || _openScheduled) return;
+    _openScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openScheduled = false;
+      if (!mounted || c.isDisposed) return;
+      final r = c.takeOpenRequest();
+      if (r != null) _open(r);
+    });
+  }
+
   void _newReminder([String? title]) =>
       openEditor(context, initialTitle: title, onSaved: (r) => _select(r.id));
 
@@ -187,13 +203,22 @@ class _DesktopHomeState extends State<DesktopHome> {
     final c = RemiScope.of(context);
     final now = c.clock();
     final m = DesktopMetrics(size);
-    final content = buildView(_view, c.all, now);
+    final content = buildView(
+      _view,
+      c.all,
+      now,
+      payments: c.payments,
+      personName: c.hasMoney ? c.personNameFor : null,
+      fmt: c.moneyLabel,
+    );
+    _openRequested(c);
     final threePanes = m.mode == DesktopMode.threePanes;
     final selectedId = _userChose
         ? _selectedId
         : (threePanes && content.items.isNotEmpty ? content.items.first.id : null);
     final selected = c.find(selectedId);
     final sheet = !threePanes && _sheetOpen && selected != null;
+    final VoidCallback? people = c.hasMoney ? () => openPeople(context) : null;
 
     Widget body;
     if (!c.loaded) {
@@ -217,7 +242,13 @@ class _DesktopHomeState extends State<DesktopHome> {
             SizedBox(
               width: m.sidebarWidth,
               child: _withBorder(
-                DesktopSidebar(view: _view, now: now, onView: _setView, pictureHeight: m.sidePictureHeight),
+                DesktopSidebar(
+                  view: _view,
+                  now: now,
+                  onView: _setView,
+                  pictureHeight: m.sidePictureHeight,
+                  onPeople: people,
+                ),
               ),
             ),
             Expanded(child: _withBorder(list)),
@@ -232,7 +263,7 @@ class _DesktopHomeState extends State<DesktopHome> {
           children: [
             SizedBox(
               width: m.sidebarWidth,
-              child: _withBorder(DesktopSidebar(view: _view, now: now, onView: _setView, compact: true)),
+              child: _withBorder(DesktopSidebar(view: _view, now: now, onView: _setView, compact: true, onPeople: people)),
             ),
             Expanded(child: list),
           ],
@@ -286,6 +317,12 @@ class _DesktopHomeState extends State<DesktopHome> {
             shape: const RoundedRectangleBorder(),
             child: DesktopSidebar(
               pictureHeight: m.sidePictureHeight,
+              onPeople: people == null
+                  ? null
+                  : () {
+                      _scaffold.currentState?.closeDrawer();
+                      people();
+                    },
               view: _view,
               now: now,
               onView: (v) {
@@ -308,6 +345,8 @@ class _DesktopHomeState extends State<DesktopHome> {
             DesktopTopBar(
               onQuickAdd: _newReminder,
               onLock: c.onLock,
+              amountsHidden: c.hasMoney ? c.hideAmounts : null,
+              onToggleAmounts: c.hasMoney ? () => c.setHideAmounts(!c.hideAmounts) : null,
               onMenu: drawer == null ? null : () => _scaffold.currentState?.openDrawer(),
             ),
             Expanded(child: body),

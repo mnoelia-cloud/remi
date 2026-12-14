@@ -1,15 +1,39 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remi/data/in_memory_repository.dart';
 import 'package:remi/data/sample_data.dart';
+import 'package:remi/domain/money.dart';
 
+import 'money_contract.dart';
 import 'repository_contract.dart';
 
 void main() {
-  repositoryContract(
-    'InMemoryReminderRepository',
-    ({required deviceId, required clock}) =>
-        InMemoryReminderRepository(deviceId: deviceId, clock: clock),
-  );
+  InMemoryReminderRepository create({
+    required String deviceId,
+    required DateTime Function() clock,
+    String Function()? localTimeZone,
+  }) =>
+      InMemoryReminderRepository(deviceId: deviceId, clock: clock, localTimeZone: localTimeZone);
+
+  repositoryContract('InMemoryReminderRepository', create);
+  moneyContract('InMemoryReminderRepository', create);
+
+  test('arranca con las personas y los pagos de ejemplo', () async {
+    final now = DateTime(2026, 12, 12, 10);
+    final repo = InMemoryReminderRepository(
+      initial: sampleReminders(now),
+      people: samplePeople(),
+      payments: samplePayments(now),
+    );
+    addTearDown(repo.close);
+    expect((await repo.personById('ejemplo-persona-carla'))!.name, 'Carla');
+    expect(await repo.watchPeople().first, hasLength(samplePeople().length));
+    final carla = (await repo.byId('ejemplo-carla'))!;
+    final pays = await repo.watchPayments(reminderId: carla.id).first;
+    expect(balanceCents(carla, pays), 20000);
+    // Un pago que salda la deuda de ejemplo la completa.
+    final res = await repo.addPayment(pays.single.copyWith(id: '', amountCents: 20000));
+    expect(res.completed, isTrue);
+  });
 
   test('arranca con los datos iniciales tal cual', () async {
     final now = DateTime(2026, 12, 12, 10);

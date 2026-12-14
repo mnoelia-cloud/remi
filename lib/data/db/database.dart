@@ -10,7 +10,7 @@ part 'database.g.dart';
 
 /// Base de Remi (drift). En la app se abre cifrada con [openRemiDatabase]
 /// (lib/data/db/open_database.dart); nunca con el constructor directo.
-@DriftDatabase(tables: [Reminders, People, Payments, Devices])
+@DriftDatabase(tables: [Reminders, People, Payments, Devices, LocalSettings])
 class RemiDatabase extends _$RemiDatabase {
   RemiDatabase(super.e);
 
@@ -18,19 +18,46 @@ class RemiDatabase extends _$RemiDatabase {
   RemiDatabase.inMemory() : super(NativeDatabase.memory());
 
   /// 1: primera versión. 2: ancla de posponer (`anchor_due`, `anchor_all_day`).
+  /// 3: dinero (`payments.from_complete` y la tabla local `local_settings`).
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
+  /// Cada paso es idempotente: si Remi se cierra a mitad de una migración (con
+  /// la versión todavía vieja), al abrir de nuevo se repite sin fallar por una
+  /// columna o tabla que ya existe.
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) => m.createAll(),
         onUpgrade: (m, from, to) async {
           if (from < 2) {
-            await m.addColumn(reminders, reminders.anchorDue);
-            await m.addColumn(reminders, reminders.anchorAllDay);
+            await _addColumnIfMissing(m, reminders, reminders.anchorDue);
+            await _addColumnIfMissing(m, reminders, reminders.anchorAllDay);
+          }
+          if (from < 3) {
+            await _addColumnIfMissing(m, payments, payments.fromComplete);
+            await _createTableIfMissing(m, localSettings);
           }
         },
       );
+
+  Future<bool> _exists(String type, String name) async {
+    final rows = await customSelect(
+      'SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?',
+      variables: [Variable.withString(type), Variable.withString(name)],
+    ).get();
+    return rows.isNotEmpty;
+  }
+
+  Future<void> _addColumnIfMissing(Migrator m, TableInfo<Table, dynamic> table, GeneratedColumn column) async {
+    final cols = await customSelect('PRAGMA table_info("${table.actualTableName}")').get();
+    if (cols.any((c) => c.read<String>('name') == column.name)) return;
+    await m.addColumn(table, column);
+  }
+
+  Future<void> _createTableIfMissing(Migrator m, TableInfo<Table, dynamic> table) async {
+    if (await _exists('table', table.actualTableName)) return;
+    await m.createTable(table);
+  }
 
   /// Id persistente de este dispositivo (para `originDevice`). Lo crea la
   /// primera vez y luego devuelve siempre el mismo.

@@ -63,7 +63,7 @@ Las versiones iniciales de `recurrence`, `today` y `alerts` funcionan pero son b
 - **notifications-engineer**: `NotificationService` (`init`, `reschedule(List<Reminder> active)`, `onAction` para "Hecho" y "Posponer"), `SummaryCache` (cantidades para el resumen sin abrir la base) y `DesktopShell` (bandeja, cerrar a la bandeja, inicio con Windows, aviso de las 00:00 y tarea programada de respaldo).
 - **ui-builder**: `ThemeData remiTheme()` y `RemiHome({required ReminderRepository repository, VoidCallback? onLock, DateTime Function()? clock})`.
 
-## Fase 1 · Base segura (en curso)
+## Fase 1 · Base segura (terminada)
 
 Termina cuando en la PC y en el S25: se crea el PIN, se desbloquea, la base está cifrada, la pantalla Hoy muestra lo vencido, lo de hoy y lo próximo, se crean, editan, posponen y borran fechas, tareas y facturas con repeticiones, "Hecho" en algo que se repite crea el siguiente, llegan los avisos con la app cerrada y en la PC aparece el resumen de las 00:00.
 
@@ -140,8 +140,155 @@ Termina cuando en la PC y en el S25: se crea el PIN, se desbloquea, la base est�
   - `clock` en `RemiApp` y `path` en `openDeviceRepository` para las pruebas.
 - Para los agentes: no corran `flutter test` a la vez. Si uno tiene cargada `sqlite3mc.dll`, el otro falla con "Flutter failed to delete file".
 
+## Fase 2 · Dinero (terminada)
+
+Termina cuando, en la PC y en el S25:
+- se anotan deudas en los dos sentidos ("Me deben" y "Debo"), en **pesos o dólares**, con una persona de la lista propia de Remi;
+- se registran pagos parciales y se ve el saldo, el porcentaje pagado y el historial;
+- la deuda se completa sola cuando el saldo llega a cero;
+- los totales van **por moneda** (nunca se suman pesos con dólares) y por persona;
+- se ven las facturas del mes (pendientes y pagadas);
+- el **ojito** muestra u oculta todos los montos y recuerda la elección en cada dispositivo;
+- el mensaje para cobrar sale en tres tonos y se manda por WhatsApp o SMS o se copia.
+
+### Decisiones de la persona (14 dic 2026)
+- **Monedas:** ARS y USD. Cada deuda o factura elige la suya y los totales van separados.
+- **Mensaje para cobrar** ("Me deben"), en tres tonos:
+  - **amable**;
+  - **furioso**: de juego, para gente de confianza; exagerado y con humor, **nunca insultos ni amenazas**;
+  - **aristocrático**: habla elegante y antigua, con ironía fina.
+
+  Botones: **WhatsApp** (abre el chat de esa persona con el texto escrito; la persona lo envía), **SMS** (solo en el celular) y **Copiar**. Remi no se conecta a internet: solo abre la otra app con `url_launcher`.
+  Los mensajes van en español rioplatense ("avisame"), porque son palabras de la persona a sus conocidos. La interfaz sigue tratando de "tú".
+- **Montos ocultos:** un **ojito** como el de Mercado Pago. Tocarlo oculta o muestra todos los montos ("••••") en toda la app. Empieza a la vista y recuerda la elección por dispositivo (`SettingsStore`, clave `kSettingHideAmounts`). En Ajustes hay un interruptor equivalente.
+- **Personas:** lista propia de Remi, con nombre obligatorio y teléfono y notas opcionales. Remi **no** pide permiso para leer los contactos.
+
+### Contrato nuevo: `lib/domain/money.dart` (escrito por el líder; dueño data-engineer)
+- `kCurrencies`, `isDebt`, `balanceCents`, `paidFraction`.
+- `summarizeMoney(all, payments, now)` → `MoneySummary`, que tiene:
+  - `totals`: un `CurrencyTotals` por moneda;
+  - `people`: un `PersonBalance` por persona y moneda;
+  - `billsThisMonth`.
+- `moneyText(cents, currency)` → "$ 150.000", "$ 1.234,50", "US$ 200".
+- `MoneyRepository`: `watchPeople`, `personById`, `savePerson`, `deletePerson`, `watchPayments({reminderId})`, `addPayment` (→ `PaymentResult`) y `deletePayment`.
+- `SettingsStore` (`readSetting` y `writeSetting`) y `kSettingHideAmounts`.
+- `MessageTone` (`amable`, `furioso`, `aristocratico`) y `debtMessage(...)`.
+
+### data-engineer
+1. Completar y probar `money.dart` sin cambiar las firmas:
+   - saldos con pagos borrados y con pagos de más;
+   - totales por moneda y por persona;
+   - facturas del mes;
+   - `moneyText` con negativos, centavos y miles.
+2. **Plantillas de `debtMessage`:** varias variantes por tono, elegidas de forma estable según la deuda y el día, para que no salga siempre la misma.
+   - Que usen el nombre, el saldo con su moneda y cuánto hace que venció ("hace 3 días", "desde el 10 de diciembre").
+   - Furioso: humor, nunca insultos ni amenazas.
+   - Pruebas de que ninguna plantilla deja `{…}` sin reemplazar.
+3. **`DriftReminderRepository` e `InMemoryReminderRepository`** implementan además `MoneyRepository` y `SettingsStore`.
+   - Las personas y los pagos llevan sellos de cambio y borrado lógico.
+   - `SettingsStore` va en una tabla local que nunca se sincroniza.
+   - Interfaz común sugerida: `RemiStore implements ReminderStore, MoneyRepository, SettingsStore`.
+   - Si hace falta, migración al esquema 3, con prueba de 2 a 3.
+4. **Reglas:**
+   - Un pago que deja el saldo en cero completa la deuda (`PaymentResult.completed`); borrar ese pago la vuelve a activa.
+   - **"Hecho" en una deuda con saldo** registra un pago por el saldo restante (nota "Pagado") y `undoComplete` lo quita.
+   - "Pagado" en una factura funciona como hoy y crea la del mes siguiente.
+5. **`timeZone` vacío en los recordatorios nuevos:** el repositorio recibe `String Function()? localTimeZone` y lo completa al guardar.
+6. **Datos de ejemplo:** `samplePeople` y `samplePayments` coherentes con los ids de `sampleReminders` (hoy el pago apunta a `ejemplo-carla`; revisar). Agregar una deuda en USD.
+
+### ui-builder
+1. **Celular, pestaña Dinero:**
+   - arriba, los totales por moneda ("Te deben", "Debes", "Facturas del mes") con el **ojito**;
+   - pestañas "Me deben", "Debo" y "Facturas del mes";
+   - lista por persona con su saldo; al tocar una persona se ven sus deudas.
+2. **PC:**
+   - la tarjeta **Deudas** muestra la vista de deudas por persona, con totales por moneda;
+   - la tarjeta **Pagos** muestra las facturas del mes;
+   - las tarjetas muestran el total en pesos, y "+ US$" si hay dólares;
+   - el ojito va en la barra superior, junto al candado.
+3. **Detalle de una deuda, como en la maqueta:**
+   - "Te debe, de $ 300 · 33 % pagado", con barra roja de progreso e historial de pagos;
+   - botones **Registrar pago** (monto con el saldo como sugerencia, fecha de hoy, nota opcional; con Deshacer) y **Mensaje**;
+   - se puede borrar un pago desde el historial, con Deshacer.
+4. **Mensaje:**
+   - una hoja con tres tonos (Amable, Furioso "de juego", Aristocrático), vista previa editable y botones WhatsApp, SMS y Copiar;
+   - WhatsApp: `whatsapp://send?phone=<dígitos>&text=…`. Si no hay teléfono o no se puede abrir, avisar y ofrecer Copiar. SMS: `sms:<tel>?body=…`, solo en Android;
+   - el teléfono se normaliza a dígitos; un número argentino de 10 dígitos sin código lleva `549` adelante.
+5. **Editor:**
+   - moneda ARS o USD en los tipos con monto;
+   - para "Me deben" y "Debo", un selector de persona: lista propia, más "Nueva persona" con nombre y teléfono opcional;
+   - quitar el texto "llega en la fase 2".
+6. **Personas:** una pantalla en Ajustes (celular) y en la barra lateral o el menú (PC) para editar nombre, teléfono y notas, y para borrar.
+7. **Ojito:**
+   - con los montos ocultos, **todo** monto se ve "••••": filas, tarjetas, detalle, Dinero y editor (salvo el campo que se está escribiendo);
+   - el estado se lee y se guarda con `SettingsStore`;
+   - en Ajustes, el interruptor "Ocultar montos".
+8. **Formato:** `formatMoney` de `lib/ui/format.dart` pasa a usar `moneyText`, para que la UI, los avisos y los mensajes coincidan.
+9. **Persona en el detalle:** con `MoneyRepository`, la fila "Persona" se resuelve sola.
+10. **`RemiHome`** recibe `MoneyRepository?` y `SettingsStore?` (opcionales; sin ellos, Dinero muestra un aviso) y `Stream<String>? openReminder`: ids de recordatorios que hay que abrir porque se tocó su notificación. En la PC lo selecciona; en el celular abre su detalle.
+11. **Pruebas** en `test/ui`, con el repositorio falso propio, que también implementa lo nuevo.
+
+### notifications-engineer
+1. **Botones por tipo.** La acción "hecho" lleva el nombre de cada tipo:
+   - "Hecho": tarea, fecha y documento;
+   - "Tomada": medicina;
+   - "Pagado": factura y debo;
+   - "Me pagó": me deben;
+   - "Me lo devolvieron": prestado.
+
+   "Posponer 1 h" no cambia. Los ids de las acciones no cambian.
+2. **"Abrir" con recordatorio:** al tocar el cuerpo de una notificación, después de desbloquear, se abre ese recordatorio. `NotificationAction(abrir, reminderId: …)`; el líder lo pasa a `RemiHome.openReminder`.
+3. **Modo detallado:** los montos de los avisos usan `moneyText` con su moneda. El modo discreto por defecto sigue sin montos.
+4. **Manifiesto de Android:** `<queries>` para `whatsapp` y `sms` (`url_launcher` en Android 11+).
+5. Pruebas en `test/notify`.
+
+### Líder
+- Agregar `url_launcher`.
+- `RemiApp`:
+  - `openDeviceRepository` devuelve el repositorio que también es `MoneyRepository` y `SettingsStore`;
+  - pasar `openReminder` y `localTimeZone`;
+  - botón "Reintentar" en la pantalla de error de la base;
+  - `clock` en `RemiApp` y `path` en `openDeviceRepository` para las pruebas.
+- Unir todo, compilar, instalar en la PC y subir.
+
+### Después de los constructores
+- **qa-tester**, flujos de dinero:
+  - deuda en USD con persona nueva, pago parcial, saldo y porcentaje;
+  - pago que completa la deuda, y Deshacer;
+  - totales separados por moneda;
+  - el ojito oculta los montos en todas las pantallas y lo recuerda;
+  - mensaje en tres tonos, con WhatsApp y SMS falsos;
+  - "Me pagó" desde la notificación;
+  - abrir un recordatorio desde su notificación.
+- **reviewer:** montos en registros y notificaciones, datos de personas, `url_launcher` (que no abra nada en la web) y el ojito.
+
+### Estado (14 dic 2026)
+- Constructores, qa-tester (38 flujos nuevos de dinero) y reviewer terminados. Ronda de correcciones hecha: **805 pruebas pasan** y `flutter analyze` sin problemas.
+- Base en el **esquema 3** (`payments.from_complete` y `local_settings`, que es local y no se sincroniza). La migración es idempotente: si se corta a mitad, se repite sin fallar.
+- **Reglas que quedaron fijas:**
+  - un pago que salda la deuda la completa;
+  - bajar el monto hasta lo pagado también la completa, y el editor no deja ponerlo por debajo de lo pagado;
+  - con pagos registrados no se puede cambiar la moneda;
+  - "Hecho" en una deuda con saldo registra un pago "Pagado";
+  - al reabrir una deuda que se repite, la siguiente solo se borra si nadie la tocó;
+  - una deuda hecha muestra su monto original.
+- **El ojito:** mientras no se sabe la preferencia, los montos se tratan como ocultos. Con el ojito cerrado, el mensaje para cobrar queda tapado hasta tocar "Mostrar mensaje", y el aviso de un pago cambia a "••••".
+- **Decisiones del líder:**
+  - el campo Monto del editor se ve con el ojito cerrado, porque es el campo que se está escribiendo;
+  - "33 % pagado" y la barra quedan a la vista.
+- **Pendiente:**
+  - **Pruebas a mano:**
+    - WhatsApp y SMS reales en el S25 (que `<queries>` funcione en Android 11+) y WhatsApp Desktop en la PC;
+    - botones "Me pagó" y "Pagado" en los avisos reales;
+    - tocar un aviso con Remi bloqueado.
+  - **Fecha del pago:** "Me pagó" desde un aviso usa la fecha del desbloqueo y no la del toque. Para usar la del toque hay que agregar `at` a `complete`.
+  - **Modo detallado de los avisos:** no recibe los saldos (`reschedule(balances:)`); sin efecto mientras no haya un ajuste para activarlo.
+  - **Para la fase 3:**
+    - `Payment.fromComplete` ya se sella para sincronizar;
+    - Personas y Pagos tienen sellos y borrado lógico.
+  - **Prueba inestable:** `money_encrypted_db_flow_test.dart` falló una vez con la PC muy cargada; sola y en la corrida siguiente pasó.
+
 ## Fases siguientes (resumen)
-2. **Dinero:** deudas en ambos sentidos, pagos parciales, saldos, mensaje amable (WhatsApp/SMS/copiar), facturas del mes, modo discreto, sin capturas en pantallas de dinero.
 3. **Sincronización y respaldo:** emparejar por QR (X25519), mDNS, cambios campo por campo (gana el más reciente), solo en redes privadas; respaldo cifrado (Argon2id + AES-256-GCM).
 4. **Comodidad:** escritura rápida por reglas (sin IA de pago), atajos de PC (Ctrl+N, Ctrl+K, Ctrl+Alt+R), calendario, medicinas, documentos, prestados, widget del S25, sugerencias.
 

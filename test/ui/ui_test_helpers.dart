@@ -27,6 +27,8 @@ List<Reminder> sampleForTests() {
     int? amount,
     ReminderStatus status = ReminderStatus.activo,
     String notes = '',
+    String? person,
+    String currency = 'ARS',
   }) => Reminder(
     id: id,
     type: type,
@@ -39,12 +41,15 @@ List<Reminder> sampleForTests() {
     amountCents: amount,
     status: status,
     notes: notes,
+    personId: person,
+    currency: currency,
   );
   RepeatRule monthly(int day) => RepeatRule(freq: RepeatFreq.mensual, dayOfMonth: day);
   return [
     r('tel', ReminderType.factura, 'Factura de teléfono', DateTime(2026, 12, 11),
         list: 'Dinero', amount: 2500, repeat: monthly(11)),
-    r('carla', ReminderType.meDeben, 'Carla te debe', DateTime(2026, 12, 10), list: 'Dinero', amount: 20000),
+    r('carla', ReminderType.meDeben, 'Carla te debe', DateTime(2026, 12, 10),
+        list: 'Dinero', amount: 20000, person: 'p-carla'),
     r('mama', ReminderType.fecha, 'Cumpleaños de mamá', DateTime(2026, 12, 12, 8),
         allDay: false, repeat: const RepeatRule(freq: RepeatFreq.anual), notes: 'El regalo ya está comprado.'),
     r('pild', ReminderType.medicina, 'Pastillas', DateTime(2026, 12, 12, 20),
@@ -54,11 +59,36 @@ List<Reminder> sampleForTests() {
     r('alq', ReminderType.factura, 'Alquiler', DateTime(2026, 12, 15), list: 'Casa', amount: 30000, repeat: monthly(15)),
     r('juan', ReminderType.meDeben, 'Juan te debe', DateTime(2026, 12, 18), list: 'Dinero', amount: 15000),
     r('luz', ReminderType.factura, 'Luz', DateTime(2026, 12, 19), list: 'Casa', amount: 4000, repeat: monthly(19)),
-    r('marcos', ReminderType.debo, 'Pagarle a Marcos', DateTime(2026, 12, 21), list: 'Dinero', amount: 12000),
+    r('marcos', ReminderType.debo, 'Pagarle a Marcos', DateTime(2026, 12, 21),
+        list: 'Dinero', amount: 12000, person: 'p-marcos'),
     r('seguro', ReminderType.documento, 'Vence el seguro del auto', DateTime(2027, 1, 5), list: 'Documentos'),
     r('gas', ReminderType.factura, 'Gas', DateTime(2026, 12, 5), list: 'Casa', amount: 1800, status: ReminderStatus.hecho),
     r('regalo', ReminderType.tarea, 'Comprar el regalo de mamá', DateTime(2026, 12, 9), status: ReminderStatus.hecho),
   ];
+}
+
+/// Personas de [sampleForTests]: Carla (con teléfono) y Marcos (sin teléfono).
+/// "Juan te debe" no nombra a nadie.
+List<Person> samplePeople() => const [
+  Person(id: 'p-carla', name: 'Carla', phone: '11 2345-6789'),
+  Person(id: 'p-marcos', name: 'Marcos', notes: 'Compañero de trabajo'),
+];
+
+/// Repositorio falso con [sampleForTests] y [samplePeople].
+FakeReminderRepository sampleRepository({Iterable<Payment> payments = const []}) =>
+    FakeReminderRepository(sampleForTests(), samplePeople(), payments);
+
+/// Quien abre WhatsApp o SMS en las pruebas: anota la dirección y no abre nada.
+class FakeOpener {
+  FakeOpener({this.succeed = true});
+
+  bool succeed;
+  final List<Uri> opened = [];
+
+  Future<bool> call(Uri uri) async {
+    opened.add(uri);
+    return succeed;
+  }
 }
 
 /// App de prueba con el tema, el español y los delegados que usará main.dart.
@@ -87,15 +117,26 @@ Future<FakeReminderRepository> pumpRemi(
   VoidCallback? onLock,
   DateTime? now,
   List<NavigatorObserver> observers = const [],
+  bool withMoney = true,
+  Stream<String>? openReminder,
+  FakeOpener? opener,
 }) async {
-  final repository = repo ?? FakeReminderRepository(sampleForTests());
+  final repository = repo ?? sampleRepository();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final at = now ?? testNow;
   await tester.pumpWidget(
     testApp(
-      RemiHome(repository: repository, onLock: onLock, clock: () => at),
+      RemiHome(
+        repository: repository,
+        money: withMoney ? repository : null,
+        settings: withMoney ? repository : null,
+        openReminder: openReminder,
+        openUrl: (opener ?? FakeOpener()).call,
+        onLock: onLock,
+        clock: () => at,
+      ),
       textScale: textScale,
       observers: observers,
     ),

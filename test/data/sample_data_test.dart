@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remi/data/sample_data.dart';
 import 'package:remi/domain/alerts.dart';
 import 'package:remi/domain/models.dart';
+import 'package:remi/domain/money.dart';
 import 'package:remi/domain/today.dart';
 
 List<String> titles(List<Reminder> l) => [for (final r in l) r.title];
@@ -57,14 +58,49 @@ void main() {
   });
 
   test('personas y pagos de ejemplo apuntan a recordatorios que existen', () {
-    final ids = {for (final r in sampleReminders(t0)) r.id};
+    final byId = {for (final r in sampleReminders(t0)) r.id: r};
     final people = {for (final p in samplePeople()) p.id};
+    expect(people, hasLength(samplePeople().length));
+    expect(people.intersection(byId.keys.toSet()), isEmpty, reason: 'ids de personas y de recordatorios distintos');
+    final named = <String>{};
     for (final r in sampleReminders(t0)) {
-      if (r.personId != null) expect(people, contains(r.personId), reason: r.title);
+      if (r.personId != null) {
+        expect(people, contains(r.personId), reason: r.title);
+        named.add(r.personId!);
+      }
     }
+    expect(named, people, reason: 'toda persona de ejemplo tiene algo');
     for (final pay in samplePayments(t0)) {
-      expect(ids, contains(pay.reminderId));
+      expect(byId.keys, contains(pay.reminderId));
+      expect(isDebt(byId[pay.reminderId]!), isTrue);
+      expect(pay.date.isBefore(t0), isTrue);
     }
+    expect(samplePayments(t0).single.reminderId, 'ejemplo-carla');
+    expect(byId['ejemplo-carla']!.personId, 'ejemplo-persona-carla');
+  });
+
+  test('dinero de ejemplo: una deuda en dólares y totales por moneda como en la maqueta', () {
+    final items = sampleReminders(t0);
+    final pedro = items.firstWhere((r) => r.title == 'Pedro te debe');
+    expect(pedro.currency, 'USD');
+    expect(pedro.amountCents, 10000);
+    expect(pedro.due, DateTime(2027, 1, 21));
+
+    final s = summarizeMoney(items, samplePayments(t0), t0);
+    final ars = s.totalsFor('ARS');
+    expect(ars.owedToMeCents, 20000 + 15000, reason: 'Carla (300 − 100) y Juan');
+    expect(ars.iOweCents, 12000, reason: 'Marcos');
+    expect(ars.billsDueCents, 2500 + 30000 + 4000 + 3000, reason: 'teléfono, alquiler, luz e internet');
+    expect(ars.billsPaidCents, 1800 + 2200, reason: 'gas y agua');
+    expect(s.totalsFor('USD').owedToMeCents, 10000);
+    expect([for (final p in s.people) p.personId], [
+      'ejemplo-persona-carla',
+      'ejemplo-persona-juan',
+      'ejemplo-persona-marcos',
+      'ejemplo-persona-pedro',
+    ]);
+    final carla = sampleReminders(t0).firstWhere((r) => r.id == 'ejemplo-carla');
+    expect(paidFraction(carla, samplePayments(t0)), closeTo(1 / 3, 1e-9));
   });
 
   test('todos los ejemplos activos tienen avisos válidos', () {

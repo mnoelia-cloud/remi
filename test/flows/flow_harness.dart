@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:remi/app/remi_app.dart';
 import 'package:remi/data/data.dart';
 import 'package:remi/domain/models.dart';
+import 'package:remi/domain/money.dart';
 import 'package:remi/domain/repository.dart';
 import 'package:remi/notify/notification_plan.dart' show Notice;
 import 'package:remi/notify/notify.dart';
@@ -21,7 +22,9 @@ import 'package:remi/security/platform.dart';
 import 'package:remi/security/security_service.dart';
 import 'package:remi/security/testing.dart';
 import 'package:remi/security/ui/pin_entry.dart';
+import 'package:remi/ui/mobile/mobile_home.dart' show RemiTabBar;
 import 'package:remi/ui/remi_home.dart';
+import 'package:remi/ui/widgets/reminder_detail.dart' show ReminderDetailView;
 import 'package:remi/ui/widgets/reminder_row.dart' show CheckButton;
 
 import '../notify/fakes.dart';
@@ -72,6 +75,8 @@ Reminder item(
   bool allDay = false,
   RepeatRule repeat = RepeatRule.none,
   int? amountCents,
+  String currency = 'ARS',
+  String? personId,
   ReminderStatus status = ReminderStatus.activo,
   String list = 'Personal',
   String notes = '',
@@ -84,11 +89,19 @@ Reminder item(
       allDay: allDay,
       repeat: repeat,
       amountCents: amountCents,
+      currency: currency,
+      personId: personId,
       status: status,
       listName: list,
       notes: notes,
       updatedAt: DateTime.utc(2026, 1, 1),
     );
+
+Person person(String id, String name, {String phone = '', String notes = ''}) =>
+    Person(id: id, name: name, phone: phone, notes: notes);
+
+Payment payment(String id, String reminderId, int amountCents, DateTime date, {String note = ''}) =>
+    Payment(id: id, reminderId: reminderId, amountCents: amountCents, date: date, note: note);
 
 // ---------------------------------------------------------------------------
 // "Base" en memoria que sobrevive a bloquear
@@ -98,8 +111,16 @@ Reminder item(
 /// primera vez, y cada desbloqueo recibe una sesión nueva que deja de
 /// funcionar al cerrarse (bloquear), como una base cerrada.
 class MemoryVault {
-  MemoryVault({Iterable<Reminder> initial = const []})
-      : store = InMemoryReminderRepository(deviceId: 'pc-prueba', initial: initial);
+  MemoryVault({
+    Iterable<Reminder> initial = const [],
+    Iterable<Person> people = const [],
+    Iterable<Payment> payments = const [],
+  }) : store = InMemoryReminderRepository(
+          deviceId: 'pc-prueba',
+          initial: initial,
+          people: people,
+          payments: payments,
+        );
 
   /// Los datos "en disco". Las pruebas los leen directo para comprobar qué
   /// quedó guardado sin pasar por la app.
@@ -154,6 +175,14 @@ class MemoryVault {
   }
 
   Future<List<Reminder>> all() => store.allIncludingDeleted();
+
+  /// Personas y pagos "en disco", con los borrados.
+  Future<List<Person>> people() => store.allPeopleIncludingDeleted();
+  Future<List<Payment>> payments() => store.allPaymentsIncludingDeleted();
+
+  /// Pagos no borrados de una deuda.
+  Future<List<Payment>> livePaymentsOf(String reminderId) async =>
+      [for (final p in await payments()) if (p.reminderId == reminderId && !p.deleted) p];
 }
 
 bool _sameBytes(List<int> a, List<int> b) {
@@ -165,8 +194,9 @@ bool _sameBytes(List<int> a, List<int> b) {
 }
 
 /// Una apertura de la base. Cuenta quién la escucha y falla si se usa
-/// después de cerrarla.
-class VaultSession implements ReminderRepository {
+/// después de cerrarla. Es un [RemiStore] completo (recordatorios, personas,
+/// pagos y preferencias), como el repositorio real que abre RemiApp.
+class VaultSession implements RemiStore {
   VaultSession(this._store);
 
   final InMemoryReminderRepository _store;
@@ -179,9 +209,9 @@ class VaultSession implements ReminderRepository {
     if (closed) throw StateError('La base está cerrada ($what).');
   }
 
-  Stream<List<Reminder>> _track(Stream<List<Reminder>> Function() source) {
+  Stream<List<T>> _track<T>(Stream<List<T>> Function() source) {
     if (closed) return Stream.error(StateError('La base está cerrada.'));
-    return Stream<List<Reminder>>.multi((c) {
+    return Stream<List<T>>.multi((c) {
       activeListeners++;
       var counted = true;
       void uncount() {
@@ -239,6 +269,77 @@ class VaultSession implements ReminderRepository {
   }
 
   @override
+  Future<List<Reminder>> allIncludingDeleted() async {
+    _check('allIncludingDeleted');
+    return _store.allIncludingDeleted();
+  }
+
+  // ---- Personas y pagos ----
+
+  @override
+  Stream<List<Person>> watchPeople() => _track(_store.watchPeople);
+
+  @override
+  Future<Person?> personById(String id) async {
+    _check('personById');
+    return _store.personById(id);
+  }
+
+  @override
+  Future<Person> savePerson(Person person) async {
+    _check('savePerson');
+    return _store.savePerson(person);
+  }
+
+  @override
+  Future<void> deletePerson(String id) async {
+    _check('deletePerson:$id');
+    return _store.deletePerson(id);
+  }
+
+  @override
+  Future<List<Person>> allPeopleIncludingDeleted() async {
+    _check('allPeopleIncludingDeleted');
+    return _store.allPeopleIncludingDeleted();
+  }
+
+  @override
+  Stream<List<Payment>> watchPayments({String? reminderId}) =>
+      _track(() => _store.watchPayments(reminderId: reminderId));
+
+  @override
+  Future<PaymentResult> addPayment(Payment payment) async {
+    _check('addPayment:${payment.reminderId}:${payment.amountCents}');
+    return _store.addPayment(payment);
+  }
+
+  @override
+  Future<void> deletePayment(String id) async {
+    _check('deletePayment');
+    return _store.deletePayment(id);
+  }
+
+  @override
+  Future<List<Payment>> allPaymentsIncludingDeleted() async {
+    _check('allPaymentsIncludingDeleted');
+    return _store.allPaymentsIncludingDeleted();
+  }
+
+  // ---- Preferencias de este dispositivo ----
+
+  @override
+  Future<String?> readSetting(String key) async {
+    _check('readSetting:$key');
+    return _store.readSetting(key);
+  }
+
+  @override
+  Future<void> writeSetting(String key, String value) async {
+    _check('writeSetting:$key=$value');
+    return _store.writeSetting(key, value);
+  }
+
+  @override
   Future<void> close() async {
     calls.add('close');
     closed = true;
@@ -254,6 +355,8 @@ class Harness {
     this.platform = SecurityPlatform.windows,
     FakeBiometrics? biometrics,
     Iterable<Reminder> initial = const [],
+    Iterable<Person> people = const [],
+    Iterable<Payment> payments = const [],
     MemorySecureStore? secureStore,
     MemoryBackupStore? backup,
     MemoryKeyValueStore? notifyStore,
@@ -264,7 +367,7 @@ class Harness {
         secureStore = secureStore ?? MemorySecureStore(),
         backup = backup ?? MemoryBackupStore(),
         notifyStore = notifyStore ?? MemoryKeyValueStore(),
-        vault = vault ?? MemoryVault(initial: initial),
+        vault = vault ?? MemoryVault(initial: initial, people: people, payments: payments),
         securityClock = securityClock ?? FakeClock(),
         clock = clock ?? ShiftClock();
 
@@ -558,6 +661,74 @@ void moveLifecycle(WidgetTester tester, AppLifecycleState target) {
 Future<void> closeApp(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox());
   await settle(tester, frames: 3);
+}
+
+// ---------------------------------------------------------------------------
+// Fase 2 (Dinero)
+// ---------------------------------------------------------------------------
+
+/// Dentro del detalle (panel de la PC o página del celular).
+Finder inDetail(Finder f) => find.descendant(of: find.byType(ReminderDetailView), matching: f);
+
+/// Dentro del último cuadro de alerta (pago, persona, confirmación).
+Finder inAlert(Finder f) => find.descendant(of: find.byType(AlertDialog).last, matching: f);
+
+/// Campo de texto por su etiqueta.
+Finder field(String label) => find.widgetWithText(TextField, label);
+
+/// Lleva a la vista y toca el primero que encuentre [f]. Antes deja terminar
+/// el desplazamiento que empieza al escribir en un campo (si no, el toque cae
+/// donde estaba el botón un cuadro antes).
+Future<void> tapFinder(WidgetTester tester, Finder f, {bool real = false}) async {
+  await settle(tester, frames: 10);
+  await tester.ensureVisible(f.first);
+  await settle(tester, frames: 5);
+  await tester.tap(f.first);
+  if (real) {
+    await pumpRealIo(tester);
+  } else {
+    await settle(tester);
+  }
+}
+
+/// Pestaña de abajo del celular ("Hoy", "Dinero", "Ajustes"…).
+Future<void> phoneTab(WidgetTester tester, String label, {bool real = false}) =>
+    tapFinder(tester, find.descendant(of: find.byType(RemiTabBar), matching: find.text(label)), real: real);
+
+/// Renglones de la pantalla que muestran un monto (tienen "$").
+List<String> moneyOnScreen(WidgetTester tester) => [
+      for (final line in allVisibleText(tester).split('\n'))
+        if (line.contains(r'$')) line,
+    ];
+
+/// Montos con cifras ("$ 200", "US$ 30"); no cuenta el símbolo solo, como el
+/// "$ " delante del campo de monto que se está escribiendo.
+List<String> amountsOnScreen(WidgetTester tester) => [
+      for (final line in allVisibleText(tester).split('\n'))
+        if (RegExp(r'\$\s*\d').hasMatch(line)) line,
+    ];
+
+/// Desbloquea con el PIN mirando cada cuadro, hasta que aparece [ready] y un
+/// rato más. Devuelve los renglones con "$" que se vieron en algún cuadro
+/// (con el ojito cerrado debe quedar vacío: ni un parpadeo de montos).
+Future<List<String>> unlockWatchingMoney(WidgetTester tester, Finder ready, {bool real = false}) async {
+  expect(find.text('Remi está bloqueado'), findsOneWidget);
+  final seen = <String>{};
+  await typePin(tester, testPin);
+  await tester.tap(find.text('Entrar'));
+  var after = -1;
+  for (var i = 0; i < 400 && after < 30; i++) {
+    if (real) await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 15)));
+    await tester.pump(const Duration(milliseconds: 16));
+    seen.addAll(moneyOnScreen(tester));
+    if (after >= 0) {
+      after++;
+    } else if (ready.evaluate().isNotEmpty) {
+      after = 0;
+    }
+  }
+  if (after < 0) throw TestFailure('No apareció a tiempo: $ready');
+  return seen.toList();
 }
 
 /// Todos los textos visibles en pantalla, juntos (para buscar fugas).

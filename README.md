@@ -4,7 +4,7 @@ Remi es una app personal para **Android y Windows** que ayuda a recordar cada d�
 
 Todo queda **cifrado en tus propios dispositivos**. No hay nube, ni cuentas, ni publicidad, ni analíticas. Remi no se conecta a internet y usarla cuesta **$0**.
 
-> **Estado:** en desarrollo. Fase 1 de 4 («Base segura»).
+> **Estado:** en desarrollo. Fases 1 («Base segura») y 2 («Dinero») de 4 terminadas.
 > - Funciona en Android y en Windows.
 
 ---
@@ -21,6 +21,16 @@ Todo queda **cifrado en tus propios dispositivos**. No hay nube, ni cuentas, ni 
   - al cerrar la ventana, Remi sigue en la bandeja;
   - arranca con Windows y no abre dos copias;
   - **resumen diario a las 00:00**, con una tarea programada de respaldo por si la PC estaba apagada.
+
+## Dinero (fase 2)
+
+- **Deudas en los dos sentidos** («Me deben» y «Debo»), en **pesos o dólares**, con una persona de la lista propia de Remi (no lee los contactos del teléfono).
+- **Pagos parciales**: saldo, porcentaje pagado, barra de progreso e historial. La deuda se completa sola cuando el saldo llega a cero, y todo tiene «Deshacer».
+- **Totales por moneda** (nunca se suman pesos con dólares) y **saldo por persona**.
+- **Facturas del mes**: pendientes, pagadas y las impagas de meses anteriores.
+- **El ojito**: oculta o muestra todos los montos («••••») en toda la app, y cada dispositivo recuerda la elección.
+- **Mensaje para cobrar** en tres tonos: amable, furioso (de juego, sin insultos ni amenazas) y aristocrático. Se edita antes de mandarlo. **WhatsApp** y **SMS** solo abren la otra app con el texto escrito; también se puede copiar. Remi no se conecta a internet.
+- Los botones de los avisos llevan el nombre del tipo («Me pagó», «Pagado», «Tomada») y al tocar un aviso se abre ese recordatorio.
 
 ## Seguridad
 
@@ -68,7 +78,7 @@ flowchart LR
 | `lib/ui/`, `lib/theme/` | Pantallas, dibujos y tema |
 | `lib/app/` | Une todas las piezas |
 | `windows/runner/` | Una sola instancia y cerrar a la bandeja (C++) |
-| `test/` | 589 pruebas automáticas, incluidos flujos completos con la app entera |
+| `test/` | 805 pruebas automáticas, incluidos flujos completos con la app entera |
 
 **Paquetes principales:**
 - base de datos: `drift`, `sqlite3`;
@@ -119,10 +129,6 @@ En Windows conviene usar [`tool/flutter.ps1`](tool/flutter.ps1), que fija el ent
 
 ## Próximas fases
 
-2. **Dinero:**
-   - pagos parciales y saldo por persona;
-   - mensaje amable de cobro por WhatsApp o SMS;
-   - facturas del mes y modo discreto para los montos.
 3. **Sincronización y respaldo:**
    - emparejar el celular y la PC con un código QR;
    - sincronizar cifrado por el Wi-Fi de casa, sin nube;

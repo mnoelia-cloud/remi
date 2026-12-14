@@ -3,6 +3,7 @@
 import 'dart:ui' show Color;
 
 import '../domain/models.dart';
+import '../domain/money.dart';
 import '../domain/today.dart';
 import '../theme/tokens.dart';
 import 'art/glyphs.dart';
@@ -113,14 +114,27 @@ class HomeView {
 }
 
 class ReminderGroup {
-  const ReminderGroup(this.title, this.items, {this.late = false});
+  const ReminderGroup(this.title, this.items, {this.late = false, this.trailing});
 
   final String title;
   final List<Reminder> items;
 
   /// Grupo de vencidos: se pinta en rojo.
   final bool late;
+
+  /// Texto a la derecha del encabezado en lugar de la cantidad (por ejemplo,
+  /// el saldo con una persona: "te debe $ 200").
+  final String? trailing;
 }
+
+/// Texto de un monto; la UI pasa uno que respeta el ojito.
+typedef MoneyFormatter = String Function(int cents, String currency);
+
+String _plainMoney(int cents, String currency) => formatMoney(cents, currency: currency);
+
+/// "$ 350 + US$ 200": montos de varias monedas, sin sumarlas nunca.
+String joinCurrencies(Iterable<(int, String)> amounts, MoneyFormatter fmt) =>
+    [for (final (cents, cur) in amounts) fmt(cents, cur)].join(' + ');
 
 class ViewContent {
   const ViewContent({
@@ -129,12 +143,17 @@ class ViewContent {
     required this.quote,
     required this.scene,
     required this.groups,
+    this.totals = const [],
   });
 
   final String title;
   final String subtitle;
   final Quote quote;
   final RemiScene scene;
+
+  /// Totales para mostrar arriba de los grupos (Deudas y Pagos), como
+  /// ("Te deben", "$ 350 + US$ 200"). Cada moneda por separado.
+  final List<(String, String)> totals;
 
   /// Solo grupos con algo adentro.
   final List<ReminderGroup> groups;
@@ -160,16 +179,16 @@ bool _passedToday(Reminder r, DateTime now) =>
 List<Reminder> urgentItems(List<Reminder> all, DateTime now) =>
     _sorted(all.where((r) => isOverdue(r, now) || _passedToday(r, now)));
 
-int _sumCents(Iterable<Reminder> items) => items.fold(0, (s, r) => s + (r.amountCents ?? 0));
-
-/// Total que te deben (activos).
-int owedToYouCents(List<Reminder> all) =>
-    _sumCents(all.where((r) => r.isActive && r.type == ReminderType.meDeben));
-
-/// Total que debes (activos).
-int youOweCents(List<Reminder> all) => _sumCents(all.where((r) => r.isActive && r.type == ReminderType.debo));
-
-ViewContent buildView(HomeView view, List<Reminder> all, DateTime now) {
+/// Qué muestra [view]. Con [personName] (hay personas), Deudas se agrupa por
+/// persona; [payments] da los saldos y [fmt] escribe los montos.
+ViewContent buildView(
+  HomeView view,
+  List<Reminder> all,
+  DateTime now, {
+  Iterable<Payment> payments = const [],
+  String? Function(String personId)? personName,
+  MoneyFormatter fmt = _plainMoney,
+}) {
   final active = _sorted(all.where((r) => r.isActive));
   final done = _sorted(all.where(_isDone), _byDueDesc);
   List<ReminderGroup> keep(List<ReminderGroup> gs) => [for (final g in gs) if (g.items.isNotEmpty) g];
@@ -235,25 +254,60 @@ ViewContent buildView(HomeView view, List<Reminder> all, DateTime now) {
         ]),
       );
     case SmartView.deudas:
+      final summary = summarizeMoney(all, payments, now);
+      List<(int, String)> owed(bool mine) => [
+        for (final t in summary.totals)
+          if ((mine ? t.owedToMeCents : t.iOweCents) > 0) (mine ? t.owedToMeCents : t.iOweCents, t.currency),
+      ];
+      final debts = [for (final r in active) if (r.type.isDebt) r];
       return ViewContent(
         title: 'Deudas',
-        subtitle: 'a tu favor ${formatMoney(owedToYouCents(all))} · debes ${formatMoney(youOweCents(all))}',
+        subtitle: personName == null ? 'me deben y debo' : 'por persona',
         quote: quote,
         scene: smart.scene,
-        groups: keep([
-          ReminderGroup('Me deben', [for (final r in active) if (r.type == ReminderType.meDeben) r]),
-          ReminderGroup('Debo', [for (final r in active) if (r.type == ReminderType.debo) r]),
-        ]),
+        totals: [
+          if (owed(true).isNotEmpty) ('Te deben', joinCurrencies(owed(true), fmt)),
+          if (owed(false).isNotEmpty) ('Debes', joinCurrencies(owed(false), fmt)),
+        ],
+        groups: keep(
+          personName == null
+              ? [
+                  ReminderGroup('Me deben', [for (final r in debts) if (r.type == ReminderType.meDeben) r]),
+                  ReminderGroup('Debo', [for (final r in debts) if (r.type == ReminderType.debo) r]),
+                ]
+              : _debtsByPerson(debts, summary, personName, fmt),
+        ),
       );
     case SmartView.pagos:
+      final monthStart = DateTime(now.year, now.month);
+      final month = summarizeMoney(all, payments, now);
+      List<(int, String)> bills(bool paid) => [
+        for (final t in month.totals)
+          if ((paid ? t.billsPaidCents : t.billsDueCents) > 0) (paid ? t.billsPaidCents : t.billsDueCents, t.currency),
+      ];
       return ViewContent(
         title: 'Pagos',
-        subtitle: 'facturas y suscripciones',
+        subtitle: 'facturas de ${monthName(now.month)}',
         quote: quote,
         scene: smart.scene,
+        totals: [
+          if (bills(false).isNotEmpty) ('Faltan', joinCurrencies(bills(false), fmt)),
+          if (bills(true).isNotEmpty) ('Pagadas', joinCurrencies(bills(true), fmt)),
+        ],
         groups: keep([
-          ReminderGroup('Pendientes', [for (final r in active) if (r.type == ReminderType.factura) r]),
-          ReminderGroup('Pagadas', [for (final r in done) if (r.type == ReminderType.factura) r]),
+          ReminderGroup(
+            'De meses anteriores',
+            [for (final r in active) if (r.type == ReminderType.factura && r.due.isBefore(monthStart)) r],
+            late: true,
+          ),
+          ReminderGroup('Pendientes', [
+            for (final r in month.billsThisMonth)
+              if (r.isActive && !r.due.isBefore(monthStart)) r,
+          ]),
+          ReminderGroup('Pagadas', [
+            for (final r in month.billsThisMonth.reversed)
+              if (r.status == ReminderStatus.hecho && !r.due.isBefore(monthStart)) r,
+          ]),
         ]),
       );
     case SmartView.urgentes:
@@ -279,15 +333,93 @@ ViewContent buildView(HomeView view, List<Reminder> all, DateTime now) {
   }
 }
 
-/// Número grande de cada tarjeta.
-String tileCount(SmartView v, List<Reminder> all, DateTime now) => switch (v) {
+/// Deudas agrupadas por persona (de mayor a menor saldo); al final, las que no
+/// tienen persona.
+List<ReminderGroup> _debtsByPerson(
+  List<Reminder> debts,
+  MoneySummary summary,
+  String? Function(String personId) personName,
+  MoneyFormatter fmt,
+) {
+  final order = <String>[
+    for (final p in summary.people) p.personId,
+    for (final r in debts) ?r.personId,
+  ];
+  final seen = <String>{};
+  final groups = <ReminderGroup>[];
+  // Sin persona, o con una que ya no está (se borró).
+  final orphans = <Reminder>[for (final r in debts) if (r.personId == null || r.personId == kNoPersonId) r];
+  for (final id in order) {
+    if (id == kNoPersonId || !seen.add(id)) continue;
+    final items = [for (final r in debts) if (r.personId == id) r];
+    if (items.isEmpty) continue;
+    final name = personName(id)?.trim();
+    if (name == null || name.isEmpty) {
+      orphans.addAll(items);
+      continue;
+    }
+    final balances = [for (final p in summary.people) if (p.personId == id) p];
+    List<(int, String)> part(bool mine) => [
+      for (final b in balances)
+        if ((mine ? b.owedToMeCents : b.iOweCents) > 0) (mine ? b.owedToMeCents : b.iOweCents, b.currency),
+    ];
+    final line = [
+      if (part(true).isNotEmpty) 'te debe ${joinCurrencies(part(true), fmt)}',
+      if (part(false).isNotEmpty) 'le debes ${joinCurrencies(part(false), fmt)}',
+    ].join(' · ');
+    groups.add(ReminderGroup(
+      name,
+      items,
+      trailing: line.isEmpty ? null : line,
+    ));
+  }
+  groups.add(ReminderGroup('Sin persona', orphans..sort(_byDue)));
+  return groups;
+}
+
+/// Facturas pendientes: las de este mes y las que quedaron de antes.
+int _pendingBills(List<Reminder> all, DateTime now) {
+  final nextMonth = DateTime(now.year, now.month + 1);
+  return all.where((r) => r.isActive && r.type == ReminderType.factura && r.due.isBefore(nextMonth)).length;
+}
+
+/// Lo que te deben en pesos y en dólares (saldos).
+(int, int) _owedArsUsd(List<Reminder> all, Iterable<Payment> payments, DateTime now) {
+  var ars = 0, usd = 0;
+  for (final t in summarizeMoney(all, payments, now).totals) {
+    if (t.currency == 'ARS') ars = t.owedToMeCents;
+    if (t.currency == 'USD') usd = t.owedToMeCents;
+  }
+  return (ars, usd);
+}
+
+/// Número grande de cada tarjeta. Deudas: lo que te deben en pesos (o en
+/// dólares si solo hay dólares); ver [tileExtra].
+String tileCount(
+  SmartView v,
+  List<Reminder> all,
+  DateTime now, {
+  Iterable<Payment> payments = const [],
+  MoneyFormatter fmt = _plainMoney,
+}) => switch (v) {
   SmartView.hoy => '${summarize(all, now).hoy.length}',
   SmartView.programados => '${all.where((r) => r.isActive).length}',
-  SmartView.deudas => formatMoney(owedToYouCents(all)),
-  SmartView.pagos => '${all.where((r) => r.isActive && r.type == ReminderType.factura).length}',
+  SmartView.deudas => switch (_owedArsUsd(all, payments, now)) {
+    (final ars, final usd) when ars == 0 && usd > 0 => fmt(usd, 'USD'),
+    (final ars, _) => fmt(ars, 'ARS'),
+  },
+  SmartView.pagos => '${_pendingBills(all, now)}',
   SmartView.urgentes => '${urgentItems(all, now).length}',
   SmartView.hechos => '${all.where(_isDone).length}',
 };
+
+/// Marca chica junto al número de la tarjeta: "+ US$" si te deben pesos y
+/// también dólares.
+String? tileExtra(SmartView v, List<Reminder> all, DateTime now, {Iterable<Payment> payments = const []}) {
+  if (v != SmartView.deudas) return null;
+  final (ars, usd) = _owedArsUsd(all, payments, now);
+  return ars > 0 && usd > 0 ? '+ US\$' : null;
+}
 
 /// Una lista de "Mis listas".
 class ListInfo {

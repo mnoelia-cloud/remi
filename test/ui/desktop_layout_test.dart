@@ -108,7 +108,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel(RegExp(r'^Pagos: ')));
     await tester.pumpAndSettle();
     expect(find.text('Mis listas'), findsNothing); // el menú se cerró
-    expect(find.text('facturas y suscripciones'), findsOneWidget);
+    expect(find.text('facturas de diciembre'), findsOneWidget);
 
     await tapVisible(tester, find.text('Alquiler'));
     expect(find.byTooltip('Cerrar detalle'), findsOneWidget);

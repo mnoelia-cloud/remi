@@ -4,11 +4,17 @@ import '../domain/models.dart';
 // las fechas corridas para que "hoy" sea el día de [now]. La maqueta usa el
 // sábado 12 de diciembre de 2026 como hoy.
 //
-// Diferencias con la maqueta, porque el modelo de la fase 1 no las tiene:
+// Diferencias con la maqueta, porque el modelo no las tiene:
 // - "Pastillas" se toma a las 08:00 y a las 20:00; aquí solo va la de las 08:00
 //   (cada horario sería otro recordatorio).
-// - "Pedro te debe" no tiene fecha; `Reminder.due` es obligatorio, así que no va.
+// - "Pedro te debe" no tiene fecha en la maqueta; `Reminder.due` es
+//   obligatorio, así que vence en 40 días (fuera de los 30 de la pantalla Hoy,
+//   que queda igual a la maqueta). Es la deuda en dólares (US$ 100).
 // - La marca de "urgente" no existe todavía en el modelo.
+//
+// Ids: los recordatorios son `ejemplo-<x>`, las personas `ejemplo-persona-<x>`
+// y los pagos `ejemplo-pago-<x>`, para no confundir la deuda de Carla
+// (`ejemplo-carla`) con Carla (`ejemplo-persona-carla`).
 
 const String _origin = 'ejemplo';
 
@@ -18,7 +24,8 @@ const List<String> _meses = [
 ];
 
 /// Recordatorios de ejemplo de la maqueta, relativos al día de [now]:
-/// 2 vencidos, 3 para hoy, 8 en los próximos 30 días y 3 hechos.
+/// 2 vencidos, 3 para hoy, 8 en los próximos 30 días, 1 deuda en dólares en
+/// 40 días y 3 hechos.
 List<Reminder> sampleReminders(DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
   DateTime day(int offset, [int hour = 0, int minute = 0]) =>
@@ -34,6 +41,7 @@ List<Reminder> sampleReminders(DateTime now) {
     bool allDay = true,
     RepeatRule repeat = RepeatRule.none,
     int? amountCents,
+    String currency = 'ARS',
     String? personId,
     String notes = '',
     ReminderStatus status = ReminderStatus.activo,
@@ -47,6 +55,7 @@ List<Reminder> sampleReminders(DateTime now) {
       listName: list,
       repeat: repeat,
       amountCents: amountCents,
+      currency: currency,
       personId: personId,
       notes: notes,
       status: status,
@@ -73,7 +82,7 @@ List<Reminder> sampleReminders(DateTime now) {
     item('tel', ReminderType.factura, 'Factura de teléfono', telefono,
         list: 'Dinero', amountCents: 2500, repeat: monthly(telefono)),
     item('carla', ReminderType.meDeben, 'Carla te debe', day(-2),
-        list: 'Dinero', amountCents: 30000, personId: 'ejemplo-carla'),
+        list: 'Dinero', amountCents: 30000, personId: 'ejemplo-persona-carla'),
     // Hoy
     item('mama', ReminderType.fecha, 'Cumpleaños de mamá', day(0, 8),
         list: 'Personal',
@@ -87,22 +96,25 @@ List<Reminder> sampleReminders(DateTime now) {
     // Próximos 30 días
     item('talad', ReminderType.prestado, 'Taladro prestado a Luis', taladro,
         list: 'Personal',
-        personId: 'ejemplo-luis',
+        personId: 'ejemplo-persona-luis',
         notes: 'Se lo presté el ${prestadoElDia.day} de ${_meses[prestadoElDia.month - 1]}.'),
     item('alq', ReminderType.factura, 'Alquiler', alquiler,
         list: 'Casa', amountCents: 30000, repeat: monthly(alquiler)),
     item('juan', ReminderType.meDeben, 'Juan te debe', day(6),
-        list: 'Dinero', amountCents: 15000, personId: 'ejemplo-juan'),
+        list: 'Dinero', amountCents: 15000, personId: 'ejemplo-persona-juan'),
     item('luz', ReminderType.factura, 'Luz', luz,
         list: 'Casa', amountCents: 4000, repeat: monthly(luz)),
     item('marcos', ReminderType.debo, 'Pagarle a Marcos', day(9),
-        list: 'Dinero', amountCents: 12000, personId: 'ejemplo-marcos'),
+        list: 'Dinero', amountCents: 12000, personId: 'ejemplo-persona-marcos'),
     item('net', ReminderType.factura, 'Internet', internet,
         list: 'Casa', amountCents: 3000, repeat: monthly(internet)),
     item('seguro', ReminderType.documento, 'Vence el seguro del auto', day(24),
         list: 'Documentos'),
     item('pasap', ReminderType.documento, 'Renovar pasaporte', day(30),
         list: 'Documentos'),
+    // Más adelante
+    item('pedro', ReminderType.meDeben, 'Pedro te debe', day(40),
+        list: 'Dinero', amountCents: 10000, currency: 'USD', personId: 'ejemplo-persona-pedro'),
     // Hechos
     item('gas', ReminderType.factura, 'Gas', gas,
         list: 'Casa',
@@ -119,15 +131,17 @@ List<Reminder> sampleReminders(DateTime now) {
   ];
 }
 
-/// Personas de los ejemplos (fase 2).
+/// Personas de los ejemplos (fase 2), las que nombran [sampleReminders].
 List<Person> samplePeople() => const [
-      Person(id: 'ejemplo-carla', name: 'Carla'),
-      Person(id: 'ejemplo-juan', name: 'Juan'),
-      Person(id: 'ejemplo-luis', name: 'Luis'),
-      Person(id: 'ejemplo-marcos', name: 'Marcos'),
+      Person(id: 'ejemplo-persona-carla', name: 'Carla', originDevice: _origin),
+      Person(id: 'ejemplo-persona-juan', name: 'Juan', originDevice: _origin),
+      Person(id: 'ejemplo-persona-luis', name: 'Luis', originDevice: _origin),
+      Person(id: 'ejemplo-persona-marcos', name: 'Marcos', originDevice: _origin),
+      Person(id: 'ejemplo-persona-pedro', name: 'Pedro', originDevice: _origin),
     ];
 
-/// Pagos de los ejemplos (fase 2): Carla ya devolvió $100 de $300.
+/// Pagos de los ejemplos (fase 2): Carla ya devolvió $ 100 de $ 300 (el pago
+/// es de la deuda `ejemplo-carla`, 17 días antes de [now], como en la maqueta).
 List<Payment> samplePayments(DateTime now) => [
       Payment(
         id: 'ejemplo-pago-carla',
@@ -135,5 +149,7 @@ List<Payment> samplePayments(DateTime now) => [
         amountCents: 10000,
         date: DateTime(now.year, now.month, now.day - 17),
         note: 'Pagó',
+        updatedAt: now.toUtc(),
+        originDevice: _origin,
       ),
     ];

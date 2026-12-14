@@ -1,11 +1,12 @@
 // Barra lateral de la PC (`.side` de la maqueta): tarjetas inteligentes, dos
-// imágenes, "Mis listas" y el estado de seguridad. Todo se desplaza junto: con
+// imágenes, "Mis listas", Personas y el estado de seguridad. Todo se desplaza junto: con
 // poca altura el estado queda al final, sin tapar nada.
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/tokens.dart';
 import '../art/glyphs.dart';
 import '../art/scenes.dart';
+import '../format.dart';
 import '../remi_controller.dart';
 import '../views.dart';
 import 'desktop_tone.dart';
@@ -18,6 +19,7 @@ class DesktopSidebar extends StatelessWidget {
     required this.onView,
     this.compact = false,
     this.pictureHeight = 88,
+    this.onPeople,
   });
 
   final HomeView view;
@@ -30,6 +32,9 @@ class DesktopSidebar extends StatelessWidget {
   /// Alto de las dos imágenes (0 = sin imágenes, en pantallas bajas).
   final double pictureHeight;
 
+  /// Abre Personas. Null = sin el botón (no hay Dinero).
+  final VoidCallback? onPeople;
+
   @override
   Widget build(BuildContext context) {
     final c = RemiScope.of(context);
@@ -37,12 +42,14 @@ class DesktopSidebar extends StatelessWidget {
     final smart = SmartView.values;
 
     Widget tile(SmartView v) {
-      final count = tileCount(v, c.all, now);
+      final count = tileCount(v, c.all, now, payments: c.payments, fmt: c.moneyLabel);
+      // Con el ojito cerrado tampoco se dice si hay dólares.
+      final extra = c.hideAmounts ? null : tileExtra(v, c.all, now, payments: c.payments);
       final selected = view.smart == v;
       void tap() => onView(HomeView.smart(v));
       return compact
-          ? _CompactTile(view: v, count: count, selected: selected, onTap: tap)
-          : _Tile(view: v, count: count, selected: selected, onTap: tap);
+          ? _CompactTile(view: v, count: count, extra: extra, selected: selected, onTap: tap)
+          : _Tile(view: v, count: count, extra: extra, selected: selected, onTap: tap);
     }
 
     final top = <Widget>[
@@ -87,6 +94,10 @@ class DesktopSidebar extends StatelessWidget {
       ),
       for (final l in listsFor(c.all))
         _ListButton(info: l, selected: view.list == l.name, onTap: () => onView(HomeView.list(l.name))),
+      if (onPeople != null) ...[
+        const SizedBox(height: 6),
+        _PeopleButton(onTap: onPeople!),
+      ],
     ];
 
     return DecoratedBox(
@@ -111,10 +122,11 @@ class DesktopSidebar extends StatelessWidget {
 /// Tarjeta inteligente (`.tile`): icono arriba a la izquierda, número arriba a
 /// la derecha y la etiqueta abajo, en una línea (se achica si no entra).
 class _Tile extends StatelessWidget {
-  const _Tile({required this.view, required this.count, required this.selected, required this.onTap});
+  const _Tile({required this.view, required this.count, this.extra, required this.selected, required this.onTap});
 
   final SmartView view;
   final String count;
+  final String? extra;
   final bool selected;
   final VoidCallback onTap;
 
@@ -123,9 +135,10 @@ class _Tile extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final fg = selected ? RemiColors.onRed : RemiColors.bone;
     return Semantics(
+      container: true,
       button: true,
       selected: selected,
-      label: '${view.label}: $count',
+      label: _tileLabel(view, count, extra),
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
@@ -151,7 +164,7 @@ class _Tile extends StatelessWidget {
                           alignment: Alignment.centerRight,
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
-                            child: Text(count, style: t.displaySmall!.copyWith(fontSize: 28, height: 1, color: fg)),
+                            child: _CountText(count, extra, style: t.displaySmall!.copyWith(fontSize: 28, height: 1, color: fg)),
                           ),
                         ),
                       ),
@@ -180,10 +193,11 @@ class _Tile extends StatelessWidget {
 
 /// Tarjeta inteligente en una fila (ventana mediana): icono, etiqueta y número.
 class _CompactTile extends StatelessWidget {
-  const _CompactTile({required this.view, required this.count, required this.selected, required this.onTap});
+  const _CompactTile({required this.view, required this.count, this.extra, required this.selected, required this.onTap});
 
   final SmartView view;
   final String count;
+  final String? extra;
   final bool selected;
   final VoidCallback onTap;
 
@@ -192,9 +206,10 @@ class _CompactTile extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final fg = selected ? RemiColors.onRed : RemiColors.bone;
     return Semantics(
+      container: true,
       button: true,
       selected: selected,
-      label: '${view.label}: $count',
+      label: _tileLabel(view, count, extra),
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
@@ -224,7 +239,77 @@ class _CompactTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  Text(count, style: t.displaySmall!.copyWith(fontSize: 22, height: 1, color: fg)),
+                  _CountText(count, extra, style: t.displaySmall!.copyWith(fontSize: 22, height: 1, color: fg)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _tileLabel(SmartView v, String count, String? extra) {
+  final value = count == kHiddenAmount ? 'monto oculto' : count;
+  return '${v.label}: $value${extra == null ? '' : ', más dólares'}';
+}
+
+/// El número de la tarjeta y, si hace falta, "+ US$" más chico.
+class _CountText extends StatelessWidget {
+  const _CountText(this.count, this.extra, {required this.style});
+
+  final String count;
+  final String? extra;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text.rich(
+      TextSpan(
+        text: count,
+        children: [
+          if (extra != null) TextSpan(text: ' $extra', style: TextStyle(fontSize: style.fontSize! * 0.6)),
+        ],
+      ),
+      maxLines: 1,
+      softWrap: false,
+      style: style,
+    );
+  }
+}
+
+/// Botón "Personas" (la lista propia de Remi).
+class _PeopleButton extends StatelessWidget {
+  const _PeopleButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Semantics(
+      container: true,
+      button: true,
+      label: 'Personas',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          hoverColor: RemiColors.panelHigh,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: [
+                  const RemiIcon(RemiGlyph.person, size: 18, color: RemiColors.muted),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('Personas', style: t.bodyLarge!.copyWith(fontWeight: FontWeight.w500))),
                 ],
               ),
             ),

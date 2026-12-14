@@ -21,7 +21,8 @@ void main() {
       expect(find.text(l, skipOffstage: false), findsWidgets, reason: l);
     }
     expect(find.textContaining('Cifrado AES-256'), findsOneWidget);
-    expect(find.text(r'$350'), findsOneWidget); // tarjeta Deudas
+    expect(find.text(r'$ 350'), findsOneWidget); // tarjeta Deudas
+    expect(find.byTooltip('Ocultar montos'), findsOneWidget); // ojito junto al candado
 
     // Lista agrupada con título, cita y grupos.
     // La fecha ya no va en la barra superior: queda junto al título de la lista.
@@ -49,7 +50,7 @@ void main() {
     await pumpRemi(tester);
     await tester.tap(find.bySemanticsLabel(RegExp(r'^Pagos: ')));
     await tester.pumpAndSettle();
-    expect(find.text('facturas y suscripciones'), findsOneWidget);
+    expect(find.text('facturas de diciembre'), findsOneWidget);
     expect(find.bySemanticsLabel('Pagadas, 1'), findsOneWidget);
     expect(find.text('Gas'), findsOneWidget);
 

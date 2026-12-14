@@ -73,11 +73,14 @@ class QuoteText extends StatelessWidget {
 /// Encabezado de grupo: etiqueta "† Vencidos", cantidad a la derecha y una
 /// cadena debajo (`.grp` en la maqueta). Los vencidos van en rojo.
 class GroupHeader extends StatelessWidget {
-  const GroupHeader(this.title, {super.key, this.count, this.late = false, this.countAtEnd = false});
+  const GroupHeader(this.title, {super.key, this.count, this.late = false, this.countAtEnd = false, this.trailing});
 
   final String title;
   final int? count;
   final bool late;
+
+  /// Texto a la derecha en lugar de la cantidad (el saldo con una persona).
+  final String? trailing;
 
   /// Cantidad pegada al borde derecho, como en la maqueta (PC). El celular
   /// conserva por ahora su aspecto de la fase 1.
@@ -91,7 +94,7 @@ class GroupHeader extends StatelessWidget {
     );
     return Semantics(
       header: true,
-      label: count == null ? title : '$title, $count',
+      label: trailing != null ? '$title, $trailing' : (count == null ? title : '$title, $count'),
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.only(top: 20, bottom: 6),
@@ -122,7 +125,15 @@ class GroupHeader extends StatelessWidget {
                   ),
                 ),
                 if (countAtEnd) const SizedBox(width: 12) else const Spacer(),
-                if (count != null)
+                if (trailing != null)
+                  Flexible(
+                    child: Text(
+                      trailing!,
+                      textAlign: TextAlign.end,
+                      style: labelStyle.copyWith(color: RemiColors.muted),
+                    ),
+                  )
+                else if (count != null)
                   Text(
                     '$count',
                     style: labelStyle.copyWith(color: late ? RemiColors.redText : RemiColors.muted),

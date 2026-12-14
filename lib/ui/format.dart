@@ -1,6 +1,7 @@
 // Textos en español para fechas, montos, repeticiones y avisos.
 // Funciones puras: no dependen de la configuración regional del sistema.
 import '../domain/models.dart';
+import '../domain/money.dart';
 
 const _dias = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 const _diasCortos = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
@@ -25,6 +26,12 @@ String hm(DateTime d) => '${_two(d.hour)}:${_two(d.minute)}';
 /// "mar 15 dic"; con [now] agrega el año si no es el actual ("mar 5 ene 2027").
 String shortDate(DateTime d, {DateTime? now}) {
   final base = '${_diasCortos[d.weekday - 1]} ${d.day} ${_mesesCortos[d.month - 1]}';
+  return now != null && now.year != d.year ? '$base ${d.year}' : base;
+}
+
+/// "25 nov"; con [now] agrega el año si no es el actual ("5 ene 2027").
+String dayMonth(DateTime d, {DateTime? now}) {
+  final base = '${d.day} ${_mesesCortos[d.month - 1]}';
   return now != null && now.year != d.year ? '$base ${d.year}' : base;
 }
 
@@ -72,32 +79,24 @@ String dueLine(Reminder r, DateTime now) {
   return parts.join(' · ');
 }
 
-/// Símbolo de la moneda.
+/// Símbolo de la moneda: "$" (pesos) o "US$" (dólares), como [moneyText].
 String currencySymbol(String currency) => switch (currency.toUpperCase()) {
-  'EUR' => '€',
-  _ => r'$',
+  'USD' => r'US$',
+  'ARS' => r'$',
+  final other => other,
 };
 
-/// Monto en centavos con formato español: "$1.234,50", "$300", "−$100".
-String formatMoney(int cents, {String currency = 'ARS'}) {
-  final negative = cents < 0;
-  final abs = cents.abs();
-  final units = abs ~/ 100;
-  final rest = abs % 100;
-  final digits = units.toString();
-  final grouped = StringBuffer();
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) grouped.write('.');
-    grouped.write(digits[i]);
-  }
-  final decimals = rest == 0 ? '' : ',${_two(rest)}';
-  return '${negative ? '−' : ''}${currencySymbol(currency)}$grouped$decimals';
-}
+/// Lo que se ve en lugar de un monto con el ojito cerrado.
+const String kHiddenAmount = '••••';
+
+/// Monto en centavos, igual que en los avisos y los mensajes ([moneyText]):
+/// "$ 1.234,50", "$ 300", "US$ 200", "−$ 100".
+String formatMoney(int cents, {String currency = 'ARS'}) => moneyText(cents, currency);
 
 /// Lee un monto escrito a mano ("1.234,50", "1234.5", "$ 40", "40,5") y lo
 /// devuelve en centavos. Null si no es un número positivo válido.
 int? parseMoneyCents(String input) {
-  var s = input.replaceAll(RegExp(r'[\s$€]'), '');
+  var s = input.replaceAll(RegExp(r'US\$|[\s$€]', caseSensitive: false), '');
   if (s.isEmpty) return null;
   final lastDot = s.lastIndexOf('.');
   final lastComma = s.lastIndexOf(',');
@@ -214,5 +213,10 @@ String describeOffset(int minutes) {
   return after ? '$amount después' : '$amount antes';
 }
 
-/// Monto que se muestra en la fila y el detalle (fase 1: sin pagos parciales).
-int? displayAmount(Reminder r) => r.type.hasAmount ? r.amountCents : null;
+/// Monto que se muestra en la fila y el detalle: el de la factura, o el saldo
+/// de una deuda activa (monto menos [payments]). Una deuda ya hecha muestra su
+/// monto original, no "$ 0".
+int? displayAmount(Reminder r, [Iterable<Payment> payments = const []]) {
+  if (!r.type.hasAmount || r.amountCents == null) return null;
+  return r.type.isDebt && r.isActive ? balanceCents(r, payments) : r.amountCents;
+}

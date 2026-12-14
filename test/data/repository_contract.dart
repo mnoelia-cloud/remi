@@ -5,9 +5,10 @@ import 'package:remi/data/repository_rules.dart';
 import 'package:remi/domain/models.dart';
 import 'package:remi/domain/postpone.dart';
 
-typedef StoreFactory = ReminderStore Function({
+typedef StoreFactory = RemiStore Function({
   required String deviceId,
   required DateTime Function() clock,
+  String Function()? localTimeZone,
 });
 
 DateTime utcMs(DateTime t) => DateTime.fromMillisecondsSinceEpoch(t.millisecondsSinceEpoch, isUtc: true);
@@ -36,7 +37,7 @@ List<String> titles(List<Reminder> l) => [for (final r in l) r.title];
 void repositoryContract(String name, StoreFactory create) {
   group(name, () {
     late DateTime now;
-    late ReminderStore repo;
+    late RemiStore repo;
 
     setUp(() {
       now = DateTime(2026, 12, 12, 10);
@@ -408,6 +409,14 @@ void repositoryContract(String name, StoreFactory create) {
         return (r, next);
       }
 
+      Future<(Reminder, Reminder)> completedBill2() async {
+        final r = await repo.save(draft('Luz', DateTime(2026, 12, 19),
+            id: 'luz', type: ReminderType.factura, allDay: true,
+            repeat: const RepeatRule(freq: RepeatFreq.mensual)));
+        final next = (await repo.complete(r.id))!;
+        return (r, next);
+      }
+
       test('con createdNextId: vuelve a activo y borra el siguiente', () async {
         final (r, next) = await completedBill();
         now = DateTime(2026, 12, 12, 10, 1);
@@ -432,11 +441,36 @@ void repositoryContract(String name, StoreFactory create) {
         expect(await repo.watchActive().first, hasLength(1));
       });
 
-      test('lo encuentra aunque el siguiente se haya editado', () async {
+      test('si el siguiente se editó, lo deja (con o sin createdNextId)', () async {
         final (r, next) = await completedBill();
+        now = DateTime(2026, 12, 12, 10, 5);
+        await repo.save(next.copyWith(title: 'Internet (fibra)'));
+        await repo.undoComplete(r.id, createdNextId: next.id);
+        expect((await repo.byId(r.id))!.status, ReminderStatus.activo);
+        expect((await repo.byId(next.id))!.title, 'Internet (fibra)');
+      });
+
+      test('si el siguiente se pospuso o se completó, lo deja', () async {
+        final (r, next) = await completedBill();
+        now = DateTime(2026, 12, 12, 10, 5);
+        await repo.save(postponeOccurrence(next, DateTime(2027, 1, 2)));
+        await repo.undoComplete(r.id);
+        expect(await repo.byId(next.id), isNotNull);
+
+        final (r2, next2) = await completedBill2();
+        await repo.complete(next2.id);
+        await repo.undoComplete(r2.id);
+        expect((await repo.byId(next2.id))!.status, ReminderStatus.hecho);
+      });
+
+      test('"Hecho" de nuevo no duplica el siguiente que quedó vivo', () async {
+        final (r, next) = await completedBill();
+        now = DateTime(2026, 12, 12, 10, 5);
         await repo.save(next.copyWith(title: 'Internet (fibra)'));
         await repo.undoComplete(r.id);
-        expect(await repo.byId(next.id), isNull);
+        expect(await repo.complete(r.id), isNull, reason: 'ya existe el de enero');
+        final active = await repo.watchActive().first;
+        expect([for (final a in active) a.id], [next.id]);
       });
 
       test('sin repetición: solo vuelve a activo', () async {

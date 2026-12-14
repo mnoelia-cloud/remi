@@ -44,6 +44,7 @@ class Notice {
     this.current = false,
     this.sensitive = false,
     this.occurrence,
+    this.reminderType,
   });
 
   final int id;
@@ -70,17 +71,31 @@ class Notice {
   /// payload y en los botones, para que "Hecho" sepa qué repetición completar.
   final DateTime? occurrence;
 
+  /// Tipo del recordatorio: decide el texto del botón "hecho" ("Tomada",
+  /// "Pagado", "Me pagó"...). Null = "Hecho".
+  final ReminderType? reminderType;
+
+  /// Botones "hecho" y "Posponer 1 h" (avisos y pospuestos de un recordatorio).
+  bool get hasReminderButtons =>
+      reminderId != null && (style == NoticeStyle.alert || style == NoticeStyle.snooze);
+
+  /// Texto del botón "hecho" de este aviso.
+  String get doneLabel => NotificationTexts.doneLabel(reminderType);
+
   int get atMs => at?.millisecondsSinceEpoch ?? 0;
 
-  /// Huella del contenido, para saber si el texto cambió sin guardar el texto.
-  int get fingerprint => fnv1a32('${style.name}\n$title\n$body\n$payload');
+  /// Huella del contenido (textos y botones), para saber si cambió sin
+  /// guardar el texto.
+  int get fingerprint => fnv1a32(
+      '${style.name}\n$title\n$body\n$payload\n${hasReminderButtons ? doneLabel : ''}');
 
   @override
   String toString() => 'Notice($id, ${style.name}, $at)';
 }
 
 /// Lo que Remi recuerda de cada aviso programado. Se guarda cifrado y sin
-/// textos (solo una huella numérica del contenido).
+/// textos (solo una huella numérica del contenido y el tipo, para que el
+/// aviso pospuesto tenga el mismo botón aunque Remi esté cerrado).
 class LedgerEntry {
   const LedgerEntry({
     required this.reminderId,
@@ -88,6 +103,7 @@ class LedgerEntry {
     this.fingerprint = 0,
     this.snooze = false,
     this.current = false,
+    this.type,
   });
 
   factory LedgerEntry.of(Notice n) => LedgerEntry(
@@ -96,6 +112,7 @@ class LedgerEntry {
         fingerprint: n.fingerprint,
         snooze: n.style == NoticeStyle.snooze,
         current: n.current,
+        type: n.reminderType,
       );
 
   final String reminderId;
@@ -103,20 +120,28 @@ class LedgerEntry {
   final int fingerprint;
   final bool snooze;
   final bool current;
+  final ReminderType? type;
 
-  List<Object> toJson() =>
-      [reminderId, atMs, fingerprint, (snooze ? 1 : 0) | (current ? 2 : 0)];
+  List<Object> toJson() => [
+        reminderId,
+        atMs,
+        fingerprint,
+        (snooze ? 1 : 0) | (current ? 2 : 0),
+        if (type case final t?) t.name,
+      ];
 
   static LedgerEntry? fromJson(Object? json) {
     if (json is! List || json.length < 4) return null;
     final [r, at, fp, flags, ...] = json;
     if (r is! String || at is! int || fp is! int || flags is! int) return null;
+    final typeName = json.length > 4 ? json[4] : null;
     return LedgerEntry(
       reminderId: r,
       atMs: at,
       fingerprint: fp,
       snooze: flags & 1 != 0,
       current: flags & 2 != 0,
+      type: ReminderType.values.where((t) => t.name == typeName).firstOrNull,
     );
   }
 
@@ -127,11 +152,18 @@ class LedgerEntry {
       other.atMs == atMs &&
       other.fingerprint == fingerprint &&
       other.snooze == snooze &&
-      other.current == current;
+      other.current == current &&
+      other.type == type;
 
   @override
-  int get hashCode => Object.hash(reminderId, atMs, fingerprint, snooze, current);
+  int get hashCode => Object.hash(reminderId, atMs, fingerprint, snooze, current, type);
 }
+
+/// Tipo de [reminderId] según lo que quedó en el registro (null si no hay).
+ReminderType? ledgerTypeOf(Map<int, LedgerEntry> ledger, String reminderId) => ledger.values
+    .where((e) => e.reminderId == reminderId && e.type != null)
+    .map((e) => e.type)
+    .firstOrNull;
 
 /// Codifica el registro de avisos programados (id → entrada).
 abstract final class NoticeLedger {
@@ -301,6 +333,7 @@ List<Notice> planNotices({
       current: occurrence == r.due,
       sensitive: detailed,
       occurrence: occurrence,
+      reminderType: r.type,
     ));
   }
   return notices;

@@ -1,21 +1,30 @@
 import 'package:drift/drift.dart';
 
 import '../domain/models.dart';
+import '../domain/money.dart';
 import 'db/database.dart';
+import 'db/money_mapping.dart';
 import 'db/reminder_mapping.dart';
 import 'repository_rules.dart';
 
-/// [ReminderRepository] sobre la base cifrada (drift + SQLite3 Multiple Ciphers).
+/// [RemiStore] sobre la base cifrada (drift + SQLite3 Multiple Ciphers):
+/// recordatorios, personas, pagos y preferencias de este dispositivo.
 ///
 /// Misma conducta que [InMemoryReminderRepository]: borrado lógico,
 /// `updatedAt`/`originDevice` en cada cambio, "Hecho" crea el siguiente si se
 /// repite y "Deshacer" lo revierte. [close] cierra también la base.
-class DriftReminderRepository implements ReminderStore {
-  DriftReminderRepository(this.db, {required String deviceId, DateTime Function()? clock})
-      : _rules = RepositoryRules(deviceId: deviceId, clock: clock);
+class DriftReminderRepository implements RemiStore {
+  DriftReminderRepository(
+    this.db, {
+    required String deviceId,
+    DateTime Function()? clock,
+    String Function()? localTimeZone,
+  }) : _rules = RepositoryRules(deviceId: deviceId, clock: clock, localTimeZone: localTimeZone);
 
   final RemiDatabase db;
   final RepositoryRules _rules;
+
+  // ---- Recordatorios ----
 
   @override
   Stream<List<Reminder>> watchAll() =>
@@ -36,11 +45,17 @@ class DriftReminderRepository implements ReminderStore {
     return (row == null || row.deleted) ? null : reminderFromRow(row);
   }
 
+  /// Una deuda activa que queda saldada al guardarla (p. ej. se bajó el monto
+  /// a lo ya pagado) se completa y devuelve hecha.
   @override
-  Future<Reminder> save(Reminder reminder) async {
-    final r = _rules.prepareForSave(reminder);
-    await _upsert(r);
-    return r;
+  Future<Reminder> save(Reminder reminder) {
+    return db.transaction(() async {
+      final r = _rules.prepareForSave(reminder);
+      await _upsert(r);
+      if (r.deleted || !_rules.paymentCompletes(r, balanceCents(r, await _paymentsOf(r.id)))) return r;
+      await _complete(r);
+      return reminderFromRow((await _row(r.id))!);
+    });
   }
 
   @override
@@ -59,11 +74,11 @@ class DriftReminderRepository implements ReminderStore {
       if (row == null) return null;
       final current = reminderFromRow(row);
       if (!current.isActive) return null;
-      await _upsert(_rules.markDone(current));
-      final next = _rules.nextAfterComplete(current);
-      if (next == null) return null;
-      await db.into(db.reminders).insert(reminderToCompanion(next, spawnedFrom: id));
-      return next;
+      final left = _rules.settlementCents(current, await _paymentsOf(id));
+      if (left > 0) {
+        await db.into(db.payments).insert(paymentToCompanion(_rules.settlement(current, left)));
+      }
+      return _complete(current);
     });
   }
 
@@ -74,32 +89,178 @@ class DriftReminderRepository implements ReminderStore {
       if (row == null || row.deleted) return;
       final current = reminderFromRow(row);
       final wasDone = current.status == ReminderStatus.hecho;
-      if (wasDone) await _upsert(_rules.reopen(current));
-
-      // Solo se borra lo que creó "Hecho" en este recordatorio.
-      final List<ReminderRow> candidates;
-      if (createdNextId != null) {
-        final next = await _row(createdNextId);
-        candidates = next == null ? const [] : [next];
-      } else if (wasDone) {
-        candidates = await (db.select(db.reminders)
+      if (wasDone) {
+        await _upsert(_rules.reopen(current));
+        // Quita el pago con el que "Hecho" saldó la deuda.
+        final settled = await (db.select(db.payments)
               ..where((t) =>
-                  t.spawnedFrom.equals(id) &
-                  t.deleted.equals(false) &
-                  t.status.equals(ReminderStatus.activo.name)))
+                  t.reminderId.equals(id) & t.fromComplete.equals(true) & t.deleted.equals(false)))
             .get();
-      } else {
-        candidates = const [];
+        for (final p in settled) {
+          await _upsertPayment(_rules.tombstonePayment(paymentFromRow(p)));
+        }
       }
-      for (final next in candidates) {
-        if (next.deleted || next.spawnedFrom != id) continue;
-        await _upsert(_rules.tombstone(reminderFromRow(next)));
+      await _dropNext(current, createdNextId: createdNextId, wasDone: wasDone);
+    });
+  }
+
+  // ---- Personas ----
+
+  @override
+  Stream<List<Person>> watchPeople() =>
+      (db.select(db.people)..where((t) => t.deleted.equals(false))).watch().map(_peopleToDomain);
+
+  @override
+  Future<Person?> personById(String id) async {
+    final row = await _personRow(id);
+    return (row == null || row.deleted) ? null : personFromRow(row);
+  }
+
+  @override
+  Future<Person> savePerson(Person person) async {
+    final p = _rules.preparePerson(person);
+    await db.into(db.people).insertOnConflictUpdate(personToCompanion(p));
+    return p;
+  }
+
+  @override
+  Future<void> deletePerson(String id) {
+    return db.transaction(() async {
+      final row = await _personRow(id);
+      if (row == null || row.deleted) return;
+      await db.into(db.people).insertOnConflictUpdate(
+            personToCompanion(_rules.tombstonePerson(personFromRow(row))),
+          );
+      final named = await (db.select(db.reminders)
+            ..where((t) => t.personId.equals(id) & t.deleted.equals(false)))
+          .get();
+      for (final r in named) {
+        await _upsert(_rules.unlinkPerson(reminderFromRow(r)));
       }
     });
   }
 
   @override
+  Future<List<Person>> allPeopleIncludingDeleted() async =>
+      _peopleToDomain(await db.select(db.people).get());
+
+  // ---- Pagos ----
+
+  @override
+  Stream<List<Payment>> watchPayments({String? reminderId}) {
+    final q = db.select(db.payments)
+      ..where((t) {
+        final alive = t.deleted.equals(false);
+        return reminderId == null ? alive : alive & t.reminderId.equals(reminderId);
+      })
+      ..orderBy(_paymentOrder);
+    return q.watch().map(_paymentsToDomain);
+  }
+
+  @override
+  Future<PaymentResult> addPayment(Payment payment) {
+    return db.transaction(() async {
+      final row = await _row(payment.reminderId);
+      if (row == null || row.deleted) throw ArgumentError('La deuda del pago no existe.');
+      final current = reminderFromRow(row);
+      final p = _rules.preparePayment(payment);
+      await _upsertPayment(p);
+      var completed = false;
+      Reminder? next;
+      if (_rules.paymentCompletes(current, balanceCents(current, await _paymentsOf(current.id)))) {
+        completed = true;
+        next = await _complete(current);
+      }
+      return PaymentResult(payment: p, completed: completed, createdNextId: next?.id);
+    });
+  }
+
+  /// Si la deuda se reabre, el siguiente que creó su "Hecho" se borra solo si
+  /// nadie lo tocó ([RepositoryRules.nextUntouched]); por eso no hace falta
+  /// pasar su id.
+  @override
+  Future<void> deletePayment(String id) {
+    return db.transaction(() async {
+      final row = await (db.select(db.payments)..where((t) => t.id.equals(id))).getSingleOrNull();
+      if (row == null || row.deleted) return;
+      final debtRow = await _row(row.reminderId);
+      final debt = debtRow == null ? null : reminderFromRow(debtRow);
+      final before = debt == null ? 0 : balanceCents(debt, await _paymentsOf(debt.id));
+      await _upsertPayment(_rules.tombstonePayment(paymentFromRow(row)));
+      if (debt == null) return;
+      final after = balanceCents(debt, await _paymentsOf(debt.id));
+      if (!_rules.paymentReopens(debt, before, after)) return;
+      await _upsert(_rules.reopen(debt));
+      // Los pagos que quedan ya no son "de Hecho": un "Deshacer" posterior no
+      // los toca. Cada cambio se sella para la sincronización.
+      for (final q in await _paymentsOf(debt.id)) {
+        if (q.fromComplete) await _upsertPayment(_rules.releaseSettlement(q));
+      }
+      await _dropNext(debt, wasDone: true);
+    });
+  }
+
+  @override
+  Future<List<Payment>> allPaymentsIncludingDeleted() async =>
+      _paymentsToDomain(await (db.select(db.payments)..orderBy(_paymentOrder)).get());
+
+  // ---- Preferencias de este dispositivo ----
+
+  @override
+  Future<String?> readSetting(String key) async {
+    final row = await (db.select(db.localSettings)..where((t) => t.key.equals(key)))
+        .getSingleOrNull();
+    return row?.value;
+  }
+
+  @override
+  Future<void> writeSetting(String key, String value) => db
+      .into(db.localSettings)
+      .insertOnConflictUpdate(LocalSettingsCompanion(key: Value(key), value: Value(value)));
+
+  @override
   Future<void> close() => db.close();
+
+  // ---- Interno ----
+
+  /// Marca hecho y crea el siguiente si se repite (lo devuelve), salvo que ya
+  /// haya uno vivo creado por un "Hecho" anterior de [current]. Dentro de una
+  /// transacción.
+  Future<Reminder?> _complete(Reminder current) async {
+    final live = await (db.select(db.reminders)
+          ..where((t) => t.spawnedFrom.equals(current.id) & t.deleted.equals(false))
+          ..limit(1))
+        .getSingleOrNull();
+    final c = _rules.completion(current, hasLiveNext: live != null);
+    await _upsert(c.done);
+    final next = c.next;
+    if (next == null) return null;
+    await db.into(db.reminders).insert(reminderToCompanion(next, spawnedFrom: current.id));
+    return next;
+  }
+
+  /// Al reabrir [parent] (leído antes de reabrirlo), borra lo que creó su
+  /// "Hecho" y nadie tocó: [createdNextId] o, si no se da y estaba hecho, los
+  /// siguientes que creó.
+  Future<void> _dropNext(Reminder parent, {String? createdNextId, required bool wasDone}) async {
+    final List<ReminderRow> candidates;
+    if (createdNextId != null) {
+      final next = await _row(createdNextId);
+      candidates = next == null ? const [] : [next];
+    } else if (wasDone) {
+      candidates = await (db.select(db.reminders)
+            ..where((t) => t.spawnedFrom.equals(parent.id) & t.deleted.equals(false)))
+          .get();
+    } else {
+      candidates = const [];
+    }
+    for (final row in candidates) {
+      if (row.deleted || row.spawnedFrom != parent.id) continue;
+      final next = reminderFromRow(row);
+      if (!_rules.nextUntouched(parent, next, await _paymentsOf(next.id))) continue;
+      await _upsert(_rules.tombstone(next));
+    }
+  }
 
   SimpleSelectStatement<$RemindersTable, ReminderRow> _query(
     Expression<bool> Function($RemindersTable t) where,
@@ -112,9 +273,33 @@ class DriftReminderRepository implements ReminderStore {
   Future<ReminderRow?> _row(String id) =>
       (db.select(db.reminders)..where((t) => t.id.equals(id))).getSingleOrNull();
 
+  Future<PersonRow?> _personRow(String id) =>
+      (db.select(db.people)..where((t) => t.id.equals(id))).getSingleOrNull();
+
+  Future<List<Payment>> _paymentsOf(String reminderId) async => _paymentsToDomain(
+        await (db.select(db.payments)
+              ..where((t) => t.reminderId.equals(reminderId) & t.deleted.equals(false)))
+            .get(),
+      );
+
   Future<void> _upsert(Reminder r) =>
       db.into(db.reminders).insertOnConflictUpdate(reminderToCompanion(r));
 
+  Future<void> _upsertPayment(Payment p) =>
+      db.into(db.payments).insertOnConflictUpdate(paymentToCompanion(p));
+
+  static List<OrderingTerm Function($PaymentsTable t)> get _paymentOrder => [
+        (t) => OrderingTerm.asc(t.date),
+        (t) => OrderingTerm.asc(t.updatedAt),
+        (t) => OrderingTerm.asc(t.id),
+      ];
+
   static List<Reminder> _toDomain(List<ReminderRow> rows) =>
       List.unmodifiable(rows.map(reminderFromRow));
+
+  static List<Person> _peopleToDomain(List<PersonRow> rows) =>
+      List.unmodifiable(rows.map(personFromRow).toList()..sort(comparePeople));
+
+  static List<Payment> _paymentsToDomain(List<PaymentRow> rows) =>
+      List.unmodifiable(rows.map(paymentFromRow));
 }

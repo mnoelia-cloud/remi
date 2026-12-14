@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remi/domain/models.dart';
+import 'package:remi/domain/money.dart';
 import 'package:remi/domain/today.dart';
 import 'package:remi/notify/notification_texts.dart';
 
@@ -81,13 +82,13 @@ void main() {
   });
 
   group('detallado (opcional)', () {
-    test('muestra título y tipo, pero no el monto', () {
+    test('muestra título, tipo y monto con moneyText y su moneda', () {
       final r = reminder(
         'a',
         type: ReminderType.factura,
         title: '  Luz  ',
         due: DateTime(2026, 12, 14, 10),
-        amountCents: 987600,
+        amountCents: 987650,
       );
       final t = texts.alert(
         r,
@@ -96,8 +97,38 @@ void main() {
         detailed: true,
       );
       expect(t.title, 'Luz');
-      expect(t.body, 'Factura · vence mañana a las 10:00');
-      expect('${t.title}${t.body}', isNot(contains('9876')));
+      expect(t.body, 'Factura · ${moneyText(987650, 'ARS')} · vence mañana a las 10:00');
+
+      final usd = Reminder(
+        id: 'u',
+        type: ReminderType.debo,
+        title: 'Pasaje',
+        due: DateTime(2026, 12, 14, 10),
+        amountCents: 20000,
+        currency: 'USD',
+        updatedAt: DateTime.utc(2026),
+      );
+      final u = texts.alert(usd, at('u', DateTime(2026, 12, 14, 10), AlertKind.vencimiento),
+          usd.due, detailed: true);
+      expect(u.body, 'Debo · ${moneyText(20000, 'USD')} · ahora');
+    });
+
+    test('sin monto, o en un tipo sin monto, no agrega nada', () {
+      final sinMonto = reminder('a', type: ReminderType.factura, title: 'Gas',
+          due: DateTime(2026, 12, 14, 10));
+      expect(
+        texts.alert(sinMonto, at('a', DateTime(2026, 12, 13, 9), AlertKind.antes), sinMonto.due,
+                detailed: true)
+            .body,
+        'Factura · vence mañana a las 10:00',
+      );
+      final tarea = reminder('t', title: 'X', due: DateTime(2026, 12, 14, 10), amountCents: 500);
+      expect(
+        texts.alert(tarea, at('t', DateTime(2026, 12, 13, 9), AlertKind.antes), tarea.due,
+                detailed: true)
+            .body,
+        'Tarea · vence mañana a las 10:00',
+      );
     });
 
     test('a la hora: "ahora"; insistir: "venció ..."; sin título usa el tipo', () {
@@ -113,6 +144,20 @@ void main() {
       );
       expect(later.body, 'Tarea · venció hace 2 días');
     });
+  });
+
+  test('botón "hecho" con el nombre de cada tipo', () {
+    expect({for (final t in ReminderType.values) t: NotificationTexts.doneLabel(t)}, {
+      ReminderType.tarea: 'Hecho',
+      ReminderType.fecha: 'Hecho',
+      ReminderType.documento: 'Hecho',
+      ReminderType.medicina: 'Tomada',
+      ReminderType.factura: 'Pagado',
+      ReminderType.debo: 'Pagado',
+      ReminderType.meDeben: 'Me pagó',
+      ReminderType.prestado: 'Me lo devolvieron',
+    });
+    expect(NotificationTexts.doneLabel(null), 'Hecho');
   });
 
   group('resumen', () {

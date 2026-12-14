@@ -2,9 +2,10 @@
 //
 // Por defecto son discretos (plan: "Notificaciones discretas"): no dicen el
 // título, la persona ni el monto, solo que hay algo y cuándo vence. El modo
-// detallado (opcional, para una futura opción de ajustes) muestra el título y
-// el tipo, pero nunca montos.
+// detallado (opcional) muestra el título, el tipo y, si tiene, el monto con
+// su moneda (`moneyText`, igual que en la app).
 import '../domain/models.dart';
+import '../domain/money.dart';
 import '../domain/today.dart';
 import 'time_math.dart';
 
@@ -18,9 +19,23 @@ class NotificationTexts {
 
   // Botones.
   static const String done = 'Hecho';
+  static const String doneMedicine = 'Tomada';
+  static const String donePaid = 'Pagado';
+  static const String donePaidToMe = 'Me pagó';
+  static const String doneReturned = 'Me lo devolvieron';
   static const String snooze = 'Posponer 1 h';
   static const String open = 'Abrir';
   static const String remindAt8 = 'Recordar a las 8:00';
+
+  /// Texto del botón "hecho" según el tipo (la acción es la misma: completa
+  /// el recordatorio). Sin tipo conocido, "Hecho".
+  static String doneLabel(ReminderType? type) => switch (type) {
+        ReminderType.medicina => doneMedicine,
+        ReminderType.factura || ReminderType.debo => donePaid,
+        ReminderType.meDeben => donePaidToMe,
+        ReminderType.prestado => doneReturned,
+        ReminderType.tarea || ReminderType.fecha || ReminderType.documento || null => done,
+      };
 
   // Canal de Android (se ve en Ajustes > Notificaciones).
   static const String channelName = 'Avisos';
@@ -75,7 +90,10 @@ class NotificationTexts {
         _ when atTime => 'ahora',
         _ => 'vence ${vence()}',
       };
-      return (title: title, body: '${r.type.label} · $when');
+      final cents = r.amountCents;
+      final amount =
+          r.type.hasAmount && cents != null && cents > 0 ? ' · ${moneyText(cents, r.currency)}' : '';
+      return (title: title, body: '${r.type.label}$amount · $when');
     }
 
     return switch (a.kind) {

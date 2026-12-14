@@ -1,5 +1,6 @@
 // Crear y editar: tipo, título, fecha, hora o todo el día, repetición, lista,
-// monto (facturas y deudas), avisos por defecto del tipo y notas.
+// monto y moneda (facturas y deudas), persona (deudas), avisos por defecto del
+// tipo y notas.
 // En la PC se abre como cuadro de diálogo; en el celular, a pantalla completa.
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +9,7 @@ import '../../domain/postpone.dart';
 import '../../theme/tokens.dart';
 import '../art/glyphs.dart';
 import '../format.dart';
+import '../money/people_screen.dart';
 import '../remi_controller.dart';
 import '../views.dart';
 import '../widgets/common.dart';
@@ -103,6 +105,11 @@ class _ReminderEditorState extends State<ReminderEditor> {
   late bool _allDay;
   late RepeatFreq _freq;
   late String _list;
+  late String _currency;
+  String? _personId;
+
+  /// Personas creadas aquí que todavía no llegaron por el repositorio.
+  final List<Person> _newPeople = [];
   List<int>? _offsets;
   /// Día propuesto para uno nuevo (la próxima hora, o mañana si ya es tarde).
   late DateTime _baseDay;
@@ -131,6 +138,8 @@ class _ReminderEditorState extends State<ReminderEditor> {
       _freq = e.repeat.freq;
       _list = e.listName;
       _offsets = e.alertOffsetsMinutes;
+      _currency = e.currency;
+      _personId = e.personId;
       _listTouched = true;
       _allDayTouched = true;
       _dateTouched = true;
@@ -147,6 +156,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
       _allDay = defaultAllDayForType(_type);
       _freq = RepeatFreq.ninguna;
       _list = defaultListForType(_type);
+      _currency = 'ARS';
     }
   }
 
@@ -232,6 +242,13 @@ class _ReminderEditorState extends State<ReminderEditor> {
     if (picked != null && mounted) setState(() => _time = picked);
   }
 
+  /// Lo pagado de la deuda que se edita (0 si es nueva o no tiene pagos).
+  int get _paidCents {
+    final e = widget.existing;
+    if (e == null) return 0;
+    return widget.controller.paymentsFor(e.id).fold(0, (sum, p) => sum + p.amountCents);
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     final title = _title.text.trim();
@@ -241,6 +258,15 @@ class _ReminderEditorState extends State<ReminderEditor> {
     if (_type.hasAmount && _amount.text.trim().isNotEmpty) {
       cents = parseMoneyCents(_amount.text);
       if (cents == null) amountError = 'Escribe un monto válido, por ejemplo 1.234,50';
+    }
+    // Una deuda con pagos no puede quedar por debajo de lo ya pagado.
+    final paid = _paidCents;
+    if (amountError == null && _type.isDebt && paid > 0 && (cents ?? 0) < paid) {
+      final c = widget.controller;
+      final who = _type == ReminderType.debo ? 'Ya pagaste' : 'Ya pagó';
+      amountError = c.hideAmounts
+          ? 'El monto no puede ser menor que lo ya pagado'
+          : '$who ${c.moneyLabel(paid, _currency)}: el monto no puede ser menor';
     }
     setState(() {
       _titleError = titleError;
@@ -267,9 +293,9 @@ class _ReminderEditorState extends State<ReminderEditor> {
       repeat: _ruleFor(due),
       alertOffsetsMinutes: _offsets,
       status: e?.status ?? ReminderStatus.activo,
-      personId: e?.personId,
+      personId: _type.isDebt ? _personId : null,
       amountCents: _type.hasAmount ? cents : null,
-      currency: e?.currency ?? 'ARS',
+      currency: _type.hasAmount ? _currency : (e?.currency ?? 'ARS'),
       originDevice: e?.originDevice ?? '',
     ), e);
     setState(() => _saving = true);
@@ -287,6 +313,43 @@ class _ReminderEditorState extends State<ReminderEditor> {
     }
   }
 
+  /// Personas para elegir (tocar la elegida la quita) y "Nueva persona".
+  Widget _personPicker(TextTheme t) {
+    final people = [
+      ...widget.controller.people,
+      for (final p in _newPeople)
+        if (!widget.controller.people.any((x) => x.id == p.id)) p,
+    ];
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final p in people)
+          ChoiceChip(
+            label: Text(p.name),
+            avatar: RemiIcon(RemiGlyph.person, size: 16, color: p.id == _personId ? RemiColors.onRed : RemiColors.muted),
+            selected: p.id == _personId,
+            labelStyle: t.labelLarge!.copyWith(color: p.id == _personId ? RemiColors.onRed : RemiColors.bone),
+            onSelected: (on) => setState(() => _personId = on ? p.id : null),
+          ),
+        ActionChip(
+          avatar: const RemiIcon(RemiGlyph.plus, size: 16, color: RemiColors.muted),
+          label: const Text('Nueva persona'),
+          onPressed: _newPerson,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _newPerson() async {
+    final p = await showPersonEditor(context, widget.controller);
+    if (p == null || !mounted) return;
+    setState(() {
+      _newPeople.add(p);
+      _personId = p.id;
+    });
+  }
+
   String _titleHint(ReminderType t) => switch (t) {
     ReminderType.fecha => 'Cumpleaños de Ana',
     ReminderType.meDeben => 'Juan te debe',
@@ -302,6 +365,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final now = widget.controller.clock();
+    final currencyLocked = _paidCents > 0;
     final due = _due;
     final repeatText = describeRepeat(_ruleFor(due), due);
     final lists = {...widget.controller.listNames, _list}.toList();
@@ -374,12 +438,36 @@ class _ReminderEditorState extends State<ReminderEditor> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: 'Monto',
-              prefixText: r'$ ',
+              prefixText: '${currencySymbol(_currency)} ',
               hintText: '0,00',
-              helperText: _type == ReminderType.factura ? null : 'Los pagos parciales llegan en la fase 2',
               errorText: _amountError,
             ),
           ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (code, label) in const [('ARS', 'Pesos'), ('USD', 'Dólares')])
+                ChoiceChip(
+                  label: Text('$label (${currencySymbol(code)})'),
+                  selected: code == _currency,
+                  labelStyle: t.labelLarge!.copyWith(color: code == _currency ? RemiColors.onRed : RemiColors.bone),
+                  // Con pagos, la moneda queda fija (los pagos están en ella).
+                  onSelected: currencyLocked ? null : (_) => setState(() => _currency = code),
+                ),
+            ],
+          ),
+          if (currencyLocked)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 4),
+              child: Text('Tiene pagos registrados', style: t.bodyMedium!.copyWith(color: RemiColors.muted)),
+            ),
+        ],
+        if (_type.isDebt && widget.controller.hasMoney) ...[
+          const SizedBox(height: 20),
+          const _FieldLabel('Persona'),
+          ListenableBuilder(listenable: widget.controller, builder: (context, _) => _personPicker(t)),
         ],
         const SizedBox(height: 20),
         const _FieldLabel('Cuándo'),

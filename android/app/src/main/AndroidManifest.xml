@@ -82,5 +82,22 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- Mensaje para cobrar (fase 2): url_launcher abre WhatsApp
+             (whatsapp://send?...) o la app de SMS (sms:...). En Android 11+
+             hace falta declararlo para poder verlas; no pide permisos.
+             url_launcher_android usa ACTION_VIEW (canLaunchUrl y launchUrl),
+             por eso sms va con VIEW, como en su README, y también con SENDTO. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="whatsapp"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="sms"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO"/>
+            <data android:scheme="sms"/>
+        </intent>
     </queries>
 </manifest>

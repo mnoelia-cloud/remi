@@ -299,7 +299,7 @@ void main() {
       await firstRunThroughUi(tester);
       await tapText(tester, 'Pagarle a Marcos Ruiz');
       expect(find.text('Nota privada del préstamo'), findsOneWidget, reason: 'el detalle está abierto');
-      expect(find.text(r'$12.345'), findsOneWidget);
+      expect(find.text(r'$ 12.345'), findsOneWidget);
 
       h.tray!.select('Bloquear');
       await settle(tester);

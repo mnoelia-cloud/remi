@@ -57,12 +57,16 @@ void main() {
 
   group('montos', () {
     test('formato español', () {
-      expect(formatMoney(123450), r'$1.234,50');
-      expect(formatMoney(30000), r'$300');
-      expect(formatMoney(100000000), r'$1.000.000');
-      expect(formatMoney(-10000), r'−$100');
-      expect(formatMoney(5), r'$0,05');
-      expect(formatMoney(1000, currency: 'EUR'), '€10');
+      expect(formatMoney(123450), r'$ 1.234,50');
+      expect(formatMoney(30000), r'$ 300');
+      expect(formatMoney(15000000), r'$ 150.000');
+      expect(formatMoney(100000000), r'$ 1.000.000');
+      expect(formatMoney(-10000), r'−$ 100');
+      expect(formatMoney(5), r'$ 0,05');
+      expect(formatMoney(20000, currency: 'USD'), r'US$ 200');
+      expect(formatMoney(1000, currency: 'EUR'), 'EUR 10');
+      expect(currencySymbol('USD'), r'US$');
+      expect(currencySymbol('ARS'), r'$');
     });
 
     test('lectura de lo que escribe la persona', () {
@@ -70,6 +74,7 @@ void main() {
       expect(parseMoneyCents('1,234.50'), 123450);
       expect(parseMoneyCents('1234.5'), 123450);
       expect(parseMoneyCents(r'$ 40'), 4000);
+      expect(parseMoneyCents(r'US$ 200'), 20000);
       expect(parseMoneyCents('40,5'), 4050);
       expect(parseMoneyCents('1.234'), 123400);
       expect(parseMoneyCents('1.234.567'), 123456700);

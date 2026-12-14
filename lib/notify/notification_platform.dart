@@ -228,7 +228,7 @@ class FlutterNotificationPlatform implements NotificationPlatform {
     await _plugin.zonedSchedule(
       id: notice.id,
       scheduledDate: at,
-      notificationDetails: _details(notice),
+      notificationDetails: detailsFor(notice),
       androidScheduleMode: _exact
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle,
@@ -243,7 +243,7 @@ class FlutterNotificationPlatform implements NotificationPlatform {
         id: notice.id,
         title: notice.title,
         body: notice.body,
-        notificationDetails: _details(notice),
+        notificationDetails: detailsFor(notice),
         payload: notice.payload,
       );
 
@@ -265,14 +265,19 @@ class FlutterNotificationPlatform implements NotificationPlatform {
     if (_isAndroid) await _android?.openAppNotificationSettings();
   }
 
-  NotificationDetails _details(Notice n) {
+  /// Detalles de Android y Windows de [n]: botones, canal, visibilidad.
+  @visibleForTesting
+  static NotificationDetails detailsFor(Notice n) {
     final reminderId = n.reminderId;
-    final reminderButtons = n.style == NoticeStyle.alert || n.style == NoticeStyle.snooze;
+    final reminderButtons = n.hasReminderButtons;
+    // "Hecho", "Tomada", "Pagado", "Me pagó" o "Me lo devolvieron": cambia el
+    // texto, no el id ni el payload del botón.
+    final doneLabel = n.doneLabel;
 
     final androidActions = <AndroidNotificationAction>[
-      if (reminderButtons && reminderId != null) ...const [
-        AndroidNotificationAction(AndroidActionIds.done, NotificationTexts.done),
-        AndroidNotificationAction(AndroidActionIds.snooze, NotificationTexts.snooze),
+      if (reminderButtons && reminderId != null) ...[
+        AndroidNotificationAction(AndroidActionIds.done, doneLabel),
+        const AndroidNotificationAction(AndroidActionIds.snooze, NotificationTexts.snooze),
       ],
       if (n.style == NoticeStyle.summary || n.style == NoticeStyle.summaryLater)
         const AndroidNotificationAction(
@@ -287,7 +292,7 @@ class FlutterNotificationPlatform implements NotificationPlatform {
     final windowsActions = <WindowsAction>[
       if (reminderButtons && reminderId != null) ...[
         WindowsAction(
-          content: NotificationTexts.done,
+          content: doneLabel,
           arguments: NotificationPayloads.done(reminderId, n.occurrence),
         ),
         WindowsAction(

@@ -379,8 +379,36 @@ void main() {
       final ledger = {
         0x10000001: const LedgerEntry(reminderId: 'r1', atMs: 123, fingerprint: 9, current: true),
         0x70000001: const LedgerEntry(reminderId: 'r2', atMs: 456, snooze: true),
+        0x10000002: const LedgerEntry(reminderId: 'r3', atMs: 789, type: ReminderType.meDeben),
       };
       expect(NoticeLedger.decode(NoticeLedger.encode(ledger)), ledger);
+      expect(ledgerTypeOf(ledger, 'r3'), ReminderType.meDeben);
+      expect(ledgerTypeOf(ledger, 'r1'), isNull);
+      // Registro de antes (sin tipo): se sigue leyendo.
+      expect(NoticeLedger.decode('{"v":1,"e":{"5":["r1",1,2,3]}}'),
+          {5: const LedgerEntry(reminderId: 'r1', atMs: 1, fingerprint: 2, snooze: true, current: true)});
+    });
+
+    test('cada aviso sabe su tipo; si cambia el texto del botón, cambia la huella', () {
+      final r = reminder('m', type: ReminderType.medicina, due: DateTime(2026, 12, 13, 14));
+      final n = plan([r]).single;
+      expect(n.reminderType, ReminderType.medicina);
+      expect(n.doneLabel, 'Tomada');
+      expect(LedgerEntry.of(n).type, ReminderType.medicina);
+      // Tarea → fecha: mismo botón ("Hecho"), misma huella si el texto es igual.
+      Notice withType(ReminderType t) => Notice(
+            id: n.id,
+            at: n.at,
+            title: n.title,
+            body: n.body,
+            payload: n.payload,
+            style: n.style,
+            reminderId: n.reminderId,
+            reminderType: t,
+          );
+      expect(withType(ReminderType.tarea).fingerprint, withType(ReminderType.fecha).fingerprint);
+      expect(withType(ReminderType.tarea).fingerprint,
+          isNot(withType(ReminderType.medicina).fingerprint));
     });
 
     test('dañado o vacío: registro vacío', () {

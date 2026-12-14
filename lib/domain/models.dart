@@ -153,6 +153,7 @@ class Reminder {
     bool clearAlertOffsets = false,
     ReminderStatus? status,
     String? personId,
+    bool clearPerson = false,
     int? amountCents,
     bool clearAmount = false,
     String? currency,
@@ -178,7 +179,7 @@ class Reminder {
           ? null
           : (alertOffsetsMinutes ?? this.alertOffsetsMinutes),
       status: status ?? this.status,
-      personId: personId ?? this.personId,
+      personId: clearPerson ? null : (personId ?? this.personId),
       amountCents: clearAmount ? null : (amountCents ?? this.amountCents),
       currency: currency ?? this.currency,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -190,16 +191,54 @@ class Reminder {
   }
 
   @override
-  String toString() => 'Reminder($id, ${type.name}, "$title", $due, ${status.name})';
+  String toString() => 'Reminder($id, ${type.name}, $due, ${status.name})'; // sin título: no va a registros
 }
 
 /// Persona (fase 2).
 class Person {
-  const Person({required this.id, required this.name, this.phone = '', this.notes = ''});
+  const Person({
+    required this.id,
+    required this.name,
+    this.phone = '',
+    this.notes = '',
+    this.updatedAt,
+    this.originDevice = '',
+    this.deleted = false,
+  });
   final String id;
   final String name;
   final String phone;
   final String notes;
+
+  // Sincronización (fase 3). Los pone el repositorio al guardar; null en una
+  // persona que todavía no se guardó.
+  final DateTime? updatedAt;
+  final String originDevice;
+  final bool deleted;
+
+  Person copyWith({
+    String? id,
+    String? name,
+    String? phone,
+    String? notes,
+    DateTime? updatedAt,
+    String? originDevice,
+    bool? deleted,
+  }) {
+    return Person(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      phone: phone ?? this.phone,
+      notes: notes ?? this.notes,
+      updatedAt: updatedAt ?? this.updatedAt,
+      originDevice: originDevice ?? this.originDevice,
+      deleted: deleted ?? this.deleted,
+    );
+  }
+
+  /// Sin nombre ni teléfono: son datos personales y no van a los registros.
+  @override
+  String toString() => 'Person($id)';
 }
 
 /// Pago parcial de una deuda (fase 2). Saldo = monto − suma de pagos.
@@ -210,12 +249,55 @@ class Payment {
     required this.amountCents,
     required this.date,
     this.note = '',
+    this.updatedAt,
+    this.originDevice = '',
+    this.deleted = false,
+    this.fromComplete = false,
   });
   final String id;
   final String reminderId;
   final int amountCents;
+
+  /// Fecha del pago, en hora local de pared.
   final DateTime date;
   final String note;
+
+  // Sincronización (fase 3), como en [Person].
+  final DateTime? updatedAt;
+  final String originDevice;
+  final bool deleted;
+
+  /// Lo registró "Hecho" para saldar lo que faltaba de la deuda, y "Deshacer"
+  /// lo quita. Lo pone el repositorio; se sincroniza con el pago.
+  final bool fromComplete;
+
+  Payment copyWith({
+    String? id,
+    String? reminderId,
+    int? amountCents,
+    DateTime? date,
+    String? note,
+    DateTime? updatedAt,
+    String? originDevice,
+    bool? deleted,
+    bool? fromComplete,
+  }) {
+    return Payment(
+      id: id ?? this.id,
+      reminderId: reminderId ?? this.reminderId,
+      amountCents: amountCents ?? this.amountCents,
+      date: date ?? this.date,
+      note: note ?? this.note,
+      updatedAt: updatedAt ?? this.updatedAt,
+      originDevice: originDevice ?? this.originDevice,
+      deleted: deleted ?? this.deleted,
+      fromComplete: fromComplete ?? this.fromComplete,
+    );
+  }
+
+  /// Sin monto ni nota: no van a los registros.
+  @override
+  String toString() => 'Payment($id, $reminderId)';
 }
 
 enum AlertKind { antes, vencimiento, insistir, resumen }

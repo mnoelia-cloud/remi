@@ -11,6 +11,7 @@ import '../art/glyphs.dart';
 import '../views.dart';
 import '../widgets/common.dart';
 import '../widgets/reminder_row.dart';
+import '../money/money_widgets.dart';
 import 'desktop_tone.dart';
 
 /// Ancho máximo del contenido de la lista, solo para pantallas ultra anchas.
@@ -88,6 +89,10 @@ class DesktopListPanel extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         QuoteText(content.quote),
+                        if (content.totals.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          TotalsStrip(content.totals),
+                        ],
                         if (content.isEmpty)
                           const EmptyNote('Nada por aquí. Todo al día.')
                         else

@@ -1880,6 +1880,21 @@ class $PaymentsTable extends Payments
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _fromCompleteMeta = const VerificationMeta(
+    'fromComplete',
+  );
+  @override
+  late final GeneratedColumn<bool> fromComplete = GeneratedColumn<bool>(
+    'from_complete',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("from_complete" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1890,6 +1905,7 @@ class $PaymentsTable extends Payments
     updatedAt,
     originDevice,
     deleted,
+    fromComplete,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1964,6 +1980,15 @@ class $PaymentsTable extends Payments
         deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
       );
     }
+    if (data.containsKey('from_complete')) {
+      context.handle(
+        _fromCompleteMeta,
+        fromComplete.isAcceptableOrUnknown(
+          data['from_complete']!,
+          _fromCompleteMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2005,6 +2030,10 @@ class $PaymentsTable extends Payments
         DriftSqlType.bool,
         data['${effectivePrefix}deleted'],
       )!,
+      fromComplete: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}from_complete'],
+      )!,
     );
   }
 
@@ -2027,6 +2056,10 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
   final int updatedAt;
   final String originDevice;
   final bool deleted;
+
+  /// (Esquema 3) Lo creó "Hecho" en la deuda para saldar lo que faltaba, y
+  /// "Deshacer" lo quita. Interno de este dispositivo.
+  final bool fromComplete;
   const PaymentRow({
     required this.id,
     required this.reminderId,
@@ -2036,6 +2069,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
     required this.updatedAt,
     required this.originDevice,
     required this.deleted,
+    required this.fromComplete,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2048,6 +2082,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
     map['updated_at'] = Variable<int>(updatedAt);
     map['origin_device'] = Variable<String>(originDevice);
     map['deleted'] = Variable<bool>(deleted);
+    map['from_complete'] = Variable<bool>(fromComplete);
     return map;
   }
 
@@ -2061,6 +2096,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
       updatedAt: Value(updatedAt),
       originDevice: Value(originDevice),
       deleted: Value(deleted),
+      fromComplete: Value(fromComplete),
     );
   }
 
@@ -2078,6 +2114,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
       originDevice: serializer.fromJson<String>(json['originDevice']),
       deleted: serializer.fromJson<bool>(json['deleted']),
+      fromComplete: serializer.fromJson<bool>(json['fromComplete']),
     );
   }
   @override
@@ -2092,6 +2129,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
       'updatedAt': serializer.toJson<int>(updatedAt),
       'originDevice': serializer.toJson<String>(originDevice),
       'deleted': serializer.toJson<bool>(deleted),
+      'fromComplete': serializer.toJson<bool>(fromComplete),
     };
   }
 
@@ -2104,6 +2142,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
     int? updatedAt,
     String? originDevice,
     bool? deleted,
+    bool? fromComplete,
   }) => PaymentRow(
     id: id ?? this.id,
     reminderId: reminderId ?? this.reminderId,
@@ -2113,6 +2152,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
     updatedAt: updatedAt ?? this.updatedAt,
     originDevice: originDevice ?? this.originDevice,
     deleted: deleted ?? this.deleted,
+    fromComplete: fromComplete ?? this.fromComplete,
   );
   PaymentRow copyWithCompanion(PaymentsCompanion data) {
     return PaymentRow(
@@ -2130,6 +2170,9 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
           ? data.originDevice.value
           : this.originDevice,
       deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      fromComplete: data.fromComplete.present
+          ? data.fromComplete.value
+          : this.fromComplete,
     );
   }
 
@@ -2143,7 +2186,8 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
           ..write('note: $note, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('originDevice: $originDevice, ')
-          ..write('deleted: $deleted')
+          ..write('deleted: $deleted, ')
+          ..write('fromComplete: $fromComplete')
           ..write(')'))
         .toString();
   }
@@ -2158,6 +2202,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
     updatedAt,
     originDevice,
     deleted,
+    fromComplete,
   );
   @override
   bool operator ==(Object other) =>
@@ -2170,7 +2215,8 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
           other.note == this.note &&
           other.updatedAt == this.updatedAt &&
           other.originDevice == this.originDevice &&
-          other.deleted == this.deleted);
+          other.deleted == this.deleted &&
+          other.fromComplete == this.fromComplete);
 }
 
 class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
@@ -2182,6 +2228,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
   final Value<int> updatedAt;
   final Value<String> originDevice;
   final Value<bool> deleted;
+  final Value<bool> fromComplete;
   final Value<int> rowid;
   const PaymentsCompanion({
     this.id = const Value.absent(),
@@ -2192,6 +2239,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
     this.updatedAt = const Value.absent(),
     this.originDevice = const Value.absent(),
     this.deleted = const Value.absent(),
+    this.fromComplete = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PaymentsCompanion.insert({
@@ -2203,6 +2251,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
     required int updatedAt,
     this.originDevice = const Value.absent(),
     this.deleted = const Value.absent(),
+    this.fromComplete = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        reminderId = Value(reminderId),
@@ -2218,6 +2267,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
     Expression<int>? updatedAt,
     Expression<String>? originDevice,
     Expression<bool>? deleted,
+    Expression<bool>? fromComplete,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2229,6 +2279,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
       if (updatedAt != null) 'updated_at': updatedAt,
       if (originDevice != null) 'origin_device': originDevice,
       if (deleted != null) 'deleted': deleted,
+      if (fromComplete != null) 'from_complete': fromComplete,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2242,6 +2293,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
     Value<int>? updatedAt,
     Value<String>? originDevice,
     Value<bool>? deleted,
+    Value<bool>? fromComplete,
     Value<int>? rowid,
   }) {
     return PaymentsCompanion(
@@ -2253,6 +2305,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
       updatedAt: updatedAt ?? this.updatedAt,
       originDevice: originDevice ?? this.originDevice,
       deleted: deleted ?? this.deleted,
+      fromComplete: fromComplete ?? this.fromComplete,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2284,6 +2337,9 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
     if (deleted.present) {
       map['deleted'] = Variable<bool>(deleted.value);
     }
+    if (fromComplete.present) {
+      map['from_complete'] = Variable<bool>(fromComplete.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2301,6 +2357,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
           ..write('updatedAt: $updatedAt, ')
           ..write('originDevice: $originDevice, ')
           ..write('deleted: $deleted, ')
+          ..write('fromComplete: $fromComplete, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2881,6 +2938,214 @@ class DevicesCompanion extends UpdateCompanion<DeviceRow> {
   }
 }
 
+class $LocalSettingsTable extends LocalSettings
+    with TableInfo<$LocalSettingsTable, SettingRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocalSettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [key, value];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'local_settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SettingRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  SettingRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SettingRow(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value'],
+      )!,
+    );
+  }
+
+  @override
+  $LocalSettingsTable createAlias(String alias) {
+    return $LocalSettingsTable(attachedDatabase, alias);
+  }
+}
+
+class SettingRow extends DataClass implements Insertable<SettingRow> {
+  final String key;
+  final String value;
+  const SettingRow({required this.key, required this.value});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['value'] = Variable<String>(value);
+    return map;
+  }
+
+  LocalSettingsCompanion toCompanion(bool nullToAbsent) {
+    return LocalSettingsCompanion(key: Value(key), value: Value(value));
+  }
+
+  factory SettingRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SettingRow(
+      key: serializer.fromJson<String>(json['key']),
+      value: serializer.fromJson<String>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'value': serializer.toJson<String>(value),
+    };
+  }
+
+  SettingRow copyWith({String? key, String? value}) =>
+      SettingRow(key: key ?? this.key, value: value ?? this.value);
+  SettingRow copyWithCompanion(LocalSettingsCompanion data) {
+    return SettingRow(
+      key: data.key.present ? data.key.value : this.key,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SettingRow(')
+          ..write('key: $key, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SettingRow &&
+          other.key == this.key &&
+          other.value == this.value);
+}
+
+class LocalSettingsCompanion extends UpdateCompanion<SettingRow> {
+  final Value<String> key;
+  final Value<String> value;
+  final Value<int> rowid;
+  const LocalSettingsCompanion({
+    this.key = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocalSettingsCompanion.insert({
+    required String key,
+    required String value,
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       value = Value(value);
+  static Insertable<SettingRow> custom({
+    Expression<String>? key,
+    Expression<String>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocalSettingsCompanion copyWith({
+    Value<String>? key,
+    Value<String>? value,
+    Value<int>? rowid,
+  }) {
+    return LocalSettingsCompanion(
+      key: key ?? this.key,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalSettingsCompanion(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$RemiDatabase extends GeneratedDatabase {
   _$RemiDatabase(QueryExecutor e) : super(e);
   $RemiDatabaseManager get managers => $RemiDatabaseManager(this);
@@ -2888,6 +3153,7 @@ abstract class _$RemiDatabase extends GeneratedDatabase {
   late final $PeopleTable people = $PeopleTable(this);
   late final $PaymentsTable payments = $PaymentsTable(this);
   late final $DevicesTable devices = $DevicesTable(this);
+  late final $LocalSettingsTable localSettings = $LocalSettingsTable(this);
   late final Index remindersDue = Index(
     'reminders_due',
     'CREATE INDEX reminders_due ON reminders (due)',
@@ -2909,6 +3175,7 @@ abstract class _$RemiDatabase extends GeneratedDatabase {
     people,
     payments,
     devices,
+    localSettings,
     remindersDue,
     remindersSpawnedFrom,
     paymentsReminder,
@@ -3753,6 +4020,7 @@ typedef $$PaymentsTableCreateCompanionBuilder = PaymentsCompanion Function({
   required int updatedAt,
   Value<String> originDevice,
   Value<bool> deleted,
+  Value<bool> fromComplete,
   Value<int> rowid,
 });
 typedef $$PaymentsTableUpdateCompanionBuilder = PaymentsCompanion Function({
@@ -3764,6 +4032,7 @@ typedef $$PaymentsTableUpdateCompanionBuilder = PaymentsCompanion Function({
   Value<int> updatedAt,
   Value<String> originDevice,
   Value<bool> deleted,
+  Value<bool> fromComplete,
   Value<int> rowid,
 });
 
@@ -3813,6 +4082,11 @@ class $$PaymentsTableFilterComposer
 
   ColumnFilters<bool> get deleted => $composableBuilder(
     column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get fromComplete => $composableBuilder(
+    column: $table.fromComplete,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3865,6 +4139,11 @@ class $$PaymentsTableOrderingComposer
     column: $table.deleted,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get fromComplete => $composableBuilder(
+    column: $table.fromComplete,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PaymentsTableAnnotationComposer
@@ -3905,6 +4184,11 @@ class $$PaymentsTableAnnotationComposer
 
   GeneratedColumn<bool> get deleted =>
       $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<bool> get fromComplete => $composableBuilder(
+    column: $table.fromComplete,
+    builder: (column) => column,
+  );
 }
 
 class $$PaymentsTableTableManager
@@ -3946,6 +4230,7 @@ class $$PaymentsTableTableManager
                 Value<int> updatedAt = const Value.absent(),
                 Value<String> originDevice = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
+                Value<bool> fromComplete = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PaymentsCompanion(
                 id: id,
@@ -3956,6 +4241,7 @@ class $$PaymentsTableTableManager
                 updatedAt: updatedAt,
                 originDevice: originDevice,
                 deleted: deleted,
+                fromComplete: fromComplete,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3968,6 +4254,7 @@ class $$PaymentsTableTableManager
                 required int updatedAt,
                 Value<String> originDevice = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
+                Value<bool> fromComplete = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PaymentsCompanion.insert(
                 id: id,
@@ -3978,6 +4265,7 @@ class $$PaymentsTableTableManager
                 updatedAt: updatedAt,
                 originDevice: originDevice,
                 deleted: deleted,
+                fromComplete: fromComplete,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -4292,6 +4580,153 @@ typedef $$DevicesTableProcessedTableManager =
       DeviceRow,
       PrefetchHooks Function()
     >;
+typedef $$LocalSettingsTableCreateCompanionBuilder =
+    LocalSettingsCompanion Function({
+      required String key,
+      required String value,
+      Value<int> rowid,
+    });
+typedef $$LocalSettingsTableUpdateCompanionBuilder =
+    LocalSettingsCompanion Function({
+      Value<String> key,
+      Value<String> value,
+      Value<int> rowid,
+    });
+
+class $$LocalSettingsTableFilterComposer
+    extends Composer<_$RemiDatabase, $LocalSettingsTable> {
+  $$LocalSettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalSettingsTableOrderingComposer
+    extends Composer<_$RemiDatabase, $LocalSettingsTable> {
+  $$LocalSettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalSettingsTableAnnotationComposer
+    extends Composer<_$RemiDatabase, $LocalSettingsTable> {
+  $$LocalSettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+}
+
+class $$LocalSettingsTableTableManager
+    extends
+        RootTableManager<
+          _$RemiDatabase,
+          $LocalSettingsTable,
+          SettingRow,
+          $$LocalSettingsTableFilterComposer,
+          $$LocalSettingsTableOrderingComposer,
+          $$LocalSettingsTableAnnotationComposer,
+          $$LocalSettingsTableCreateCompanionBuilder,
+          $$LocalSettingsTableUpdateCompanionBuilder,
+          (
+            SettingRow,
+            BaseReferences<_$RemiDatabase, $LocalSettingsTable, SettingRow>,
+          ),
+          SettingRow,
+          PrefetchHooks Function()
+        > {
+  $$LocalSettingsTableTableManager(_$RemiDatabase db, $LocalSettingsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalSettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalSettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalSettingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> key = const Value.absent(),
+            Value<String> value = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => LocalSettingsCompanion(key: key, value: value, rowid: rowid),
+          createCompanionCallback:
+              ({
+                required String key,
+                required String value,
+                Value<int> rowid = const Value.absent(),
+              }) => LocalSettingsCompanion.insert(
+                key: key,
+                value: value,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LocalSettingsTable, SettingRow>(table),
+                  BaseReferences<
+                    _$RemiDatabase,
+                    $LocalSettingsTable,
+                    SettingRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalSettingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RemiDatabase,
+      $LocalSettingsTable,
+      SettingRow,
+      $$LocalSettingsTableFilterComposer,
+      $$LocalSettingsTableOrderingComposer,
+      $$LocalSettingsTableAnnotationComposer,
+      $$LocalSettingsTableCreateCompanionBuilder,
+      $$LocalSettingsTableUpdateCompanionBuilder,
+      (
+        SettingRow,
+        BaseReferences<_$RemiDatabase, $LocalSettingsTable, SettingRow>,
+      ),
+      SettingRow,
+      PrefetchHooks Function()
+    >;
 
 class $RemiDatabaseManager {
   final _$RemiDatabase _db;
@@ -4304,4 +4739,6 @@ class $RemiDatabaseManager {
       $$PaymentsTableTableManager(_db, _db.payments);
   $$DevicesTableTableManager get devices =>
       $$DevicesTableTableManager(_db, _db.devices);
+  $$LocalSettingsTableTableManager get localSettings =>
+      $$LocalSettingsTableTableManager(_db, _db.localSettings);
 }

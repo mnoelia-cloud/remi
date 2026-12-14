@@ -13,7 +13,7 @@ void main() {
     expect(find.text('6 en los próximos 30 días'), findsOneWidget);
     expect(find.bySemanticsLabel('Vencidos, 2'), findsOneWidget);
     expect(find.text('Factura de teléfono'), findsOneWidget);
-    expect(find.text(r'$25'), findsOneWidget);
+    expect(find.text(r'$ 25'), findsOneWidget);
     expect(find.text('08:00'), findsOneWidget);
     for (final tab in ['Hoy', 'Calendario', 'Dinero', 'Ajustes']) {
       expect(find.bySemanticsLabel(tab), findsWidgets, reason: tab);
@@ -23,7 +23,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Celular: Calendario y Dinero avisan en qué fase llegan; Ajustes bloquea', (tester) async {
+  testWidgets('Celular: Calendario avisa en qué fase llega; Dinero muestra totales; Ajustes bloquea', (tester) async {
     var locked = 0;
     await pumpRemi(tester, size: phoneSize, onLock: () => locked++);
 
@@ -33,7 +33,8 @@ void main() {
 
     await tester.tap(find.text('Dinero'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Llega en la fase 2'), findsOneWidget);
+    expect(find.text('Te deben'), findsOneWidget);
+    expect(find.textContaining('fase 2'), findsNothing);
 
     await tester.tap(find.text('Ajustes'));
     await tester.pumpAndSettle();

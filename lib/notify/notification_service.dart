@@ -252,12 +252,16 @@ class NotificationService {
   /// errores: si algo falla, lo cuenta en [RescheduleResult.failed] y lo
   /// reintenta la próxima vez. Varias llamadas seguidas se juntan en una.
   ///
-  /// Solo se queda con lo necesario para programar (sin notas, montos,
-  /// personas ni listas; sin títulos salvo en modo [detailed]).
-  Future<RescheduleResult> reschedule(List<Reminder> active) {
+  /// Solo se queda con lo necesario para programar (sin notas, personas ni
+  /// listas; sin títulos ni montos salvo en modo [detailed]).
+  ///
+  /// [balances] (opcional, solo para el modo detallado): saldo pendiente de
+  /// las deudas, id → centavos. Si está, el aviso muestra el saldo en vez del
+  /// monto original.
+  Future<RescheduleResult> reschedule(List<Reminder> active, {Map<String, int>? balances}) {
     _latest = List.unmodifiable([
       for (final r in active)
-        if (r.isActive) _forScheduling(r),
+        if (r.isActive) _forScheduling(r, balances?[r.id]),
     ]);
     return _queuedPass ??= _enqueue(() {
       _queuedPass = null;
@@ -357,8 +361,9 @@ class NotificationService {
 
   static final DateTime _epoch = DateTime.utc(2000);
 
-  /// Copia con lo que usan `plannedAlertsFor`, los textos y el resumen.
-  Reminder _forScheduling(Reminder r) => Reminder(
+  /// Copia con lo que usan `plannedAlertsFor`, los textos y el resumen. El
+  /// título y el monto solo en modo [detailed] ([balanceCents], si se sabe).
+  Reminder _forScheduling(Reminder r, [int? balanceCents]) => Reminder(
         id: r.id,
         type: r.type,
         title: detailed ? r.title : '',
@@ -371,7 +376,14 @@ class NotificationService {
         deleted: r.deleted,
         anchorDue: r.anchorDue,
         anchorAllDay: r.anchorAllDay,
+        amountCents: detailed ? (balanceCents ?? r.amountCents) : null,
+        currency: r.currency,
       );
+
+  /// Tipo de [reminderId] (para el botón del aviso pospuesto).
+  ReminderType? _typeOf(String reminderId) =>
+      _latest?.where((r) => r.id == reminderId).firstOrNull?.type ??
+      ledgerTypeOf(_ledger, reminderId);
 
   Future<void> _reloadLocation() async {
     if (!_ready) return;
@@ -577,6 +589,7 @@ class NotificationService {
             toInstant(now, _location).add(snoozeDelay),
             texts,
             response.occurrence,
+            _typeOf(id),
           );
           await _store.write(ledgerKey, NoticeLedger.encode(_ledger));
         });
@@ -694,7 +707,8 @@ class NotificationService {
       case ResponseKind.posponer when id != null:
         await _storeAction(store, action(NotificationActionKind.posponer));
         final ledger = NoticeLedger.decode(await store.read(ledgerKey));
-        await _snooze(platform, ledger, id, nowUtc.add(snoozeDelay), texts, response.occurrence);
+        await _snooze(platform, ledger, id, nowUtc.add(snoozeDelay), texts, response.occurrence,
+            ledgerTypeOf(ledger, id));
         await store.write(ledgerKey, NoticeLedger.encode(ledger));
       case ResponseKind.recordar8:
         final wall = nextAt(now, 8);
@@ -742,6 +756,7 @@ class NotificationService {
     tz.TZDateTime at,
     NotificationTexts texts,
     DateTime? occurrence,
+    ReminderType? type,
   ) async {
     final id = NotificationIds.snoozeId(reminderId);
     final text = texts.snoozed();
@@ -755,6 +770,7 @@ class NotificationService {
       reminderId: reminderId,
       current: true,
       occurrence: occurrence,
+      reminderType: type,
     );
     if (ledger.containsKey(id)) await _ignoreErrors(() => platform.cancel(id));
     await platform.schedule(notice);

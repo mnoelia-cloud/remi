@@ -104,8 +104,24 @@ class Payments extends Table {
   TextColumn get originDevice => text().withDefault(const Constant(''))();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
 
+  /// (Esquema 3) Lo creó "Hecho" en la deuda para saldar lo que faltaba, y
+  /// "Deshacer" lo quita (`Payment.fromComplete`). **Se sincroniza** con el
+  /// resto del pago: cada vez que cambia se sella `updated_at` y `origin_device`.
+  BoolColumn get fromComplete => boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column> get primaryKey => {id};
+}
+
+/// (Esquema 3) Preferencias de ESTE dispositivo (p. ej. montos ocultos). Nunca
+/// se sincronizan: por eso no llevan sellos de cambio ni borrado lógico.
+@DataClassName('SettingRow')
+class LocalSettings extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
 }
 
 /// Dispositivos: este (`isThisDevice`) y los emparejados (fase 3).

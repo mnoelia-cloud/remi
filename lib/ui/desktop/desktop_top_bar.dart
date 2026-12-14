@@ -1,6 +1,6 @@
 // Barra superior de la PC (`.wbar` de la maqueta): la calavera roja y "Remi" a
-// la izquierda, el campo para un recordatorio nuevo en el centro y el candado a
-// la derecha. En una ventana muy angosta, además, el botón del menú.
+// la izquierda, el campo para un recordatorio nuevo en el centro y, a la
+// derecha, el ojito de los montos y el candado. En una ventana muy angosta, además, el botón del menú.
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/tokens.dart';
@@ -8,7 +8,14 @@ import '../art/glyphs.dart';
 import '../art/skull.dart';
 
 class DesktopTopBar extends StatelessWidget {
-  const DesktopTopBar({super.key, required this.onQuickAdd, this.onLock, this.onMenu});
+  const DesktopTopBar({
+    super.key,
+    required this.onQuickAdd,
+    this.onLock,
+    this.onMenu,
+    this.amountsHidden,
+    this.onToggleAmounts,
+  });
 
   /// Enter en el campo (o tocar "Enter"): el título escrito, o null si está vacío.
   final ValueChanged<String?> onQuickAdd;
@@ -18,6 +25,10 @@ class DesktopTopBar extends StatelessWidget {
 
   /// Abre la barra lateral (solo en ventanas muy angostas).
   final VoidCallback? onMenu;
+
+  /// Ojito: si los montos están ocultos. Null = sin botón (no hay Dinero).
+  final bool? amountsHidden;
+  final VoidCallback? onToggleAmounts;
 
   @override
   Widget build(BuildContext context) {
@@ -51,8 +62,16 @@ class DesktopTopBar extends StatelessWidget {
                   ),
                 ),
               ),
-              if (onLock != null) ...[
+              if (amountsHidden != null && onToggleAmounts != null) ...[
                 const SizedBox(width: 12),
+                _BarButton(
+                  tooltip: amountsHidden! ? 'Mostrar montos' : 'Ocultar montos',
+                  glyph: amountsHidden! ? RemiGlyph.eyeOff : RemiGlyph.eye,
+                  onPressed: onToggleAmounts!,
+                ),
+              ],
+              if (onLock != null) ...[
+                const SizedBox(width: 8),
                 _BarButton(tooltip: 'Bloquear Remi', glyph: RemiGlyph.lock, onPressed: onLock!),
               ],
             ],

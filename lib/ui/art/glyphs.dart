@@ -34,7 +34,12 @@ enum RemiGlyph {
   repeat('M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3'),
   bell('M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4'),
   list('M9 6h11M9 12h11M9 18h11M4 6h.5M4 12h.5M4 18h.5'),
-  note('M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6');
+  note('M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6'),
+  eye('M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'),
+  eyeOff('M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM3 3l18 18'),
+  person('M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0'),
+  chat('M4 5h16v11H9l-5 4z'),
+  copy('M8 8h12v12H8zM4 16V4h12');
 
   const RemiGlyph(this.d);
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remi/domain/models.dart';
+import 'package:remi/domain/money.dart';
 import 'package:remi/notify/notification_action.dart';
 import 'package:remi/notify/notification_ids.dart';
 import 'package:remi/notify/notification_plan.dart';
@@ -362,6 +363,76 @@ void main() {
       expect(await s.summaryCache.lineAt(DateTime(2027, 1, 13)), contains('1 para hoy'));
     });
 
+    test('tocar el cuerpo con Remi bloqueado: "Abrir" con el recordatorio llega al desbloquear',
+        () async {
+      final s = service();
+      var opened = 0;
+      s.onOpenRequested = () => opened++;
+      await s.init();
+      final factura = reminder('luz', type: ReminderType.factura, due: DateTime(2026, 12, 13, 15));
+      await s.reschedule([factura]);
+      final notice = platform.scheduled.values.single;
+      // Bloqueado: nadie escucha. Toca el cuerpo y el resumen de las 00:00.
+      platform.tap(parseNotificationResponse(payload: notice.payload)!);
+      platform.tap(parseNotificationResponse(payload: NotificationPayloads.summary)!);
+      await settle();
+      expect(opened, 2, reason: 'en la PC muestra la ventana (con el PIN)');
+      // "Abrir" no se guarda en disco: no tiene datos que haya que confirmar.
+      expect(store.values, isNot(contains(NotificationService.pendingActionsKey)));
+
+      // Desbloquea: la app se suscribe y recibe los dos.
+      final got = <NotificationAction>[];
+      final sub = s.onAction.listen(got.add);
+      await settle();
+      expect(got.map((a) => (a.kind, a.reminderId)), [
+        (NotificationActionKind.abrir, 'luz'),
+        (NotificationActionKind.abrir, null),
+      ]);
+      expect(got.first.occurrence, DateTime(2026, 12, 13, 15));
+      expect(got.every((a) => !a.needsAcknowledge), isTrue);
+      await sub.cancel();
+
+      // Ya se entregaron: al volver a desbloquear no llegan otra vez.
+      final again = <NotificationAction>[];
+      final sub2 = s.onAction.listen(again.add);
+      await settle();
+      expect(again, isEmpty);
+      await sub2.cancel();
+    });
+
+    test('el pospuesto mantiene el botón del tipo, también con Remi cerrado', () async {
+      final s = service();
+      await s.init();
+      final deuda = reminder('carla', type: ReminderType.meDeben, due: DateTime(2026, 12, 13, 15));
+      await s.reschedule([deuda]);
+      expect(platform.scheduled.values.map((n) => n.doneLabel).toSet(), {'Me pagó'});
+      platform.tap(const ParsedResponse(ResponseKind.posponer, 'carla'));
+      await settle();
+      expect(platform.scheduled[NotificationIds.snoozeId('carla')]!.doneLabel, 'Me pagó');
+
+      // Isolate de fondo: solo tiene el registro guardado.
+      final background = FakeNotificationPlatform(clock: clock.call);
+      await NotificationService.handleInBackground(
+        const ParsedResponse(ResponseKind.posponer, 'carla'),
+        platform: background,
+        store: store,
+        clock: clock.call,
+      );
+      expect(background.scheduled[NotificationIds.snoozeId('carla')]!.doneLabel, 'Me pagó');
+    });
+
+    test('si cambia el tipo, se reprograma para cambiar el botón', () async {
+      final s = service();
+      await s.init();
+      final r = reminder('x', due: DateTime(2026, 12, 13, 15));
+      await s.reschedule([r]);
+      expect(platform.scheduled.values.single.doneLabel, 'Hecho');
+      final result = await s.reschedule([r.copyWith(type: ReminderType.medicina)]);
+      expect(result.scheduled, 1);
+      expect(platform.scheduled.values.single.doneLabel, 'Tomada');
+      expect(platform.duplicateSchedules, 0);
+    });
+
     test('tocar el aviso pide abrir Remi', () async {
       final s = service();
       var opened = 0;
@@ -574,6 +645,41 @@ void main() {
     await s.reschedule([privado]);
     expect(platform.scheduled.values.firstWhere((n) => n.reminderId == 'p').title,
         'Pagarle a Juan');
+  });
+
+  test('modo detallado: monto con su moneda (o el saldo, si se pasa); discreto, sin montos',
+      () async {
+    final s = service();
+    await s.init();
+    final deuda = Reminder(
+      id: 'pasaje',
+      type: ReminderType.debo,
+      title: 'Pasaje',
+      due: DateTime(2026, 12, 13, 15),
+      amountCents: 30000,
+      currency: 'USD',
+      updatedAt: DateTime.utc(2026),
+    );
+    await s.reschedule([deuda]);
+    final discreet = platform.scheduled.values.single;
+    expect('${discreet.title} ${discreet.body}', isNot(contains('US')));
+    expect('${discreet.title} ${discreet.body}', isNot(contains('300')));
+
+    s.detailed = true;
+    await s.reschedule([deuda]);
+    expect(platform.scheduled.values.single.body, contains(moneyText(30000, 'USD')));
+    await s.reschedule([deuda], balances: {'pasaje': 10000});
+    final withBalance = platform.scheduled.values.single.body;
+    expect(withBalance, contains(moneyText(10000, 'USD')));
+    expect(withBalance, isNot(contains(moneyText(30000, 'USD'))));
+    expect(platform.scheduled.values.single.sensitive, isTrue);
+
+    // Al volver al modo discreto, el servicio olvida títulos y montos.
+    s.detailed = false;
+    await s.reschedule([deuda], balances: {'pasaje': 10000});
+    s.detailed = true;
+    await s.refresh();
+    expect(platform.scheduled.values.single.body, isNot(contains('US')));
   });
 
   test('init dos veces no inicializa dos veces', () async {

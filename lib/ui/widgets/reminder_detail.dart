@@ -9,6 +9,8 @@ import '../actions.dart';
 import '../art/glyphs.dart';
 import '../art/scenes.dart';
 import '../format.dart';
+import '../money/money_actions.dart';
+import '../money/money_widgets.dart';
 import '../remi_controller.dart';
 import '../views.dart';
 import 'common.dart';
@@ -41,17 +43,17 @@ class ReminderDetailView extends StatelessWidget {
     final r = reminder;
     final done = r.status == ReminderStatus.hecho;
     final late = isOverdue(r, now);
-    final amount = displayAmount(r);
+    final amount = c.amountFor(r);
     final repeat = describeRepeat(r.repeat, r.due);
     final personId = r.personId;
-    final person = personId == null ? null : c.personName?.call(personId)?.trim();
+    final person = c.personNameFor(personId);
 
     final facts = <(String, String, bool)>[
       (late ? 'Venció' : 'Vence', dueLine(r, now), late),
       if (done) ('Estado', 'Hecho', false),
       if (repeat != null) ('Repite', repeat, false),
       ('Avisos', describeAlerts(r), false),
-      if (person != null && person.isNotEmpty) ('Persona', person, false),
+      if (person != null) ('Persona', person, false),
       ('Lista', r.listName, false),
       if (r.notes.trim().isNotEmpty) ('Notas', r.notes.trim(), false),
     ];
@@ -63,9 +65,16 @@ class ReminderDetailView extends StatelessWidget {
       action(c, m, r, wide: wide);
     }
 
+    // Deudas con monto (fase 2): pagos parciales y mensaje para cobrar.
+    final money = c.hasMoney && r.type.isDebt && (r.amountCents ?? 0) > 0;
+    final hasPayments = money && c.paymentsFor(r.id).isNotEmpty;
+
     final buttons = <Widget>[
       if (!done) ...[
         FilledButton(onPressed: () => run(completeReminder), child: Text(primaryActionLabel(r.type))),
+        if (money) OutlinedButton(onPressed: () => registerPayment(context, r), child: const Text('Registrar pago')),
+        if (money && r.type == ReminderType.meDeben && (amount ?? 0) > 0)
+          OutlinedButton(onPressed: () => showDebtMessage(context, r), child: const Text('Mensaje')),
         OutlinedButton(onPressed: () => postponeReminder(context, r), child: const Text('Posponer')),
       ] else
         FilledButton(onPressed: () => run(reopenReminder), child: const Text('Volver a pendiente')),
@@ -112,8 +121,14 @@ class ReminderDetailView extends StatelessWidget {
               Semantics(header: true, child: Text(r.title, style: t.headlineMedium)),
               if (amount != null) ...[
                 const SizedBox(height: 8),
-                Text(formatMoney(amount, currency: r.currency), style: t.displayMedium),
-                if (r.type.isDebt)
+                Semantics(
+                  label: c.hideAmounts ? 'Monto oculto' : null,
+                  excludeSemantics: c.hideAmounts,
+                  child: Text(c.moneyLabel(amount, r.currency), style: t.displayMedium),
+                ),
+                if (money)
+                  DebtProgress(reminder: r)
+                else if (r.type.isDebt)
                   Text(
                     r.type == ReminderType.meDeben ? 'te debe' : 'debes',
                     style: t.bodyMedium!.copyWith(color: RemiColors.muted),
@@ -145,6 +160,25 @@ class ReminderDetailView extends StatelessWidget {
                     ),
                 ],
               ),
+              if (hasPayments) ...[
+                const SizedBox(height: 8),
+                // `.dk` de la maqueta: "Historial".
+                Row(
+                  children: [
+                    const RemiIcon(RemiGlyph.list, size: 16, color: RemiColors.muted),
+                    const SizedBox(width: 6),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Historial',
+                        style: t.labelMedium!.copyWith(color: RemiColors.muted, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                PaymentHistory(reminder: r, fontSize: panel ? 15 : 14),
+              ],
               const SizedBox(height: 16),
               LayoutBuilder(
                 builder: (context, box) {
