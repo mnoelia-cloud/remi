@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Que R8 no quite el icono de las notificaciones en la versión release
+     (README de flutter_local_notifications: "Release build configuration"). -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_remi" />

@@ -1,0 +1,138 @@
+# Remi · recordatorios de fechas, deudas y pagos
+
+Remi es una app personal para **Android y Windows** que ayuda a recordar cada día lo importante: cumpleaños, deudas (quién te debe y a quién le debes), facturas, tareas, medicinas, documentos que vencen y cosas prestadas.
+
+Todo queda **cifrado en tus propios dispositivos**. No hay nube, ni cuentas, ni publicidad, ni analíticas. Remi no se conecta a internet y usarla cuesta **$0**.
+
+> **Estado:** en desarrollo. Fase 1 de 4 («Base segura»).
+> - El APK de Android compila.
+> - La versión de Windows está escrita y pendiente de compilarse en la PC final.
+
+---
+
+## Qué hace (fase 1)
+
+- **8 tipos de recordatorio**: fechas y cumpleaños, me deben, debo, facturas y suscripciones, tareas, medicinas, documentos y cosas prestadas. Cada tipo trae sus avisos por defecto. Por ejemplo, un cumpleaños avisa 3 días antes a las 9:00 y el mismo día a las 8:00. Lo que te deben avisa el día del vencimiento y luego cada 3 días.
+- **Pantalla Hoy** agrupada en vencidos, hoy y próximos 30 días, con fechas relativas en español («hace 2 días», «ayer», «mar 15 dic»).
+- **Repeticiones**: diaria, semanal, mensual y anual, con intervalos, días de la semana y fecha de fin. Resuelve los días 29, 30 y 31 y los años bisiestos. Al marcar **«Hecho»** en algo que se repite, se crea el siguiente.
+- **Crear, editar, posponer y borrar**, con «Deshacer».
+- **Notificaciones discretas**, con botones «Hecho» y «Posponer 1 h» que funcionan aunque la app esté cerrada o bloqueada. En la pantalla de bloqueo dicen «Tienes un recordatorio», nunca títulos, personas ni montos.
+- **En la PC**:
+  - icono en la bandeja del sistema, con Abrir, Bloquear y Salir;
+  - al cerrar la ventana, Remi sigue en la bandeja;
+  - arranca con Windows y no abre dos copias;
+  - **resumen diario a las 00:00**, con una tarea programada de respaldo por si la PC estaba apagada.
+
+## Seguridad
+
+| Qué | Cómo |
+|---|---|
+| Base de datos | Cifrada con AES-256 ([SQLite3 Multiple Ciphers](https://utelle.github.io/SQLite3MultipleCiphers/), modo SQLCipher 4). Si no se carga la versión con cifrado, la app no abre. |
+| Clave de la base | 32 bytes aleatorios. En la PC solo se guarda **envuelta** con AES-256-GCM, con una clave derivada del PIN (Argon2id, 64 MiB). En Android vive en el Keystore. |
+| Desbloqueo | En el celular, PIN o huella. En la PC, **solo PIN**, a propósito sin Windows Hello. |
+| PIN olvidado | Código de recuperación de 120 bits que se muestra una sola vez al configurar. |
+| Intentos fallidos | Espera creciente: 30 s, 1 min, 5 min… El contador no se reinicia al cerrar la app ni al atrasar el reloj. |
+| Bloqueo automático | A los 5 minutos sin uso, al minimizar y al pasar a segundo plano. Al bloquear, se cierran también las pantallas que estaban abiertas encima. |
+| Android | Sin capturas de pantalla, contenido oculto en «Recientes» y sin copias de seguridad automáticas. |
+| Privacidad | Sin internet, sin analíticas y sin datos sensibles en los registros. |
+
+## Diseño
+
+Tema oscuro inspirado en el estilo de *The Punisher*: negro mate, gris metal, blanco hueso y **rojo sangre** solo para lo urgente.
+
+- **Dibujos propios:** la calavera y las escenas nocturnas (ciudad con lluvia, cadenas, persianas, farol) se dibujan por código. No usa logos ni imágenes de terceros.
+- **Fuentes:** Bebas Neue, Barlow e IM Fell English, todas con licencia OFL.
+- **PC:** tres paneles, inspirados en Recordatorios de Apple y mejorados: tarjetas inteligentes, la lista agrupada y el detalle.
+- **Celular:** pestañas abajo (Hoy · Calendario · + · Dinero · Ajustes).
+
+El plan completo, con maquetas interactivas, está en [`docs/plan-remi.html`](docs/plan-remi.html). Descárgalo y ábrelo en el navegador.
+
+## Cómo está hecho
+
+**Flutter 3.50 (Dart 3.14):** un solo código para Android y Windows.
+
+```mermaid
+flowchart LR
+  A[LockGate<br/>PIN · huella · recuperación] -->|clave de 32 bytes| B[(Base cifrada<br/>drift + SQLite3MC)]
+  B --> C[RemiHome<br/>PC y celular]
+  B -->|cambios| D[NotificationService<br/>avisos discretos]
+  D -->|Hecho / Posponer| B
+  E[DesktopShell<br/>bandeja · 00:00 · inicio con Windows] --> D
+```
+
+| Carpeta | Contenido |
+|---|---|
+| `lib/domain/` | Modelos, repeticiones, avisos por tipo y resumen del día (Dart puro) |
+| `lib/data/` | Base cifrada con drift y repositorios |
+| `lib/security/` | Llave, PIN, Argon2id, recuperación, bloqueo automático y pantallas de bloqueo |
+| `lib/notify/` | Notificaciones de Android y Windows, resumen de las 00:00, bandeja y tarea programada |
+| `lib/ui/`, `lib/theme/` | Pantallas, dibujos y tema |
+| `lib/app/` | Une todas las piezas |
+| `windows/runner/` | Una sola instancia y cerrar a la bandeja (C++) |
+| `test/` | 579 pruebas automáticas, incluidos flujos completos con la app entera |
+
+**Paquetes principales:**
+- base de datos: `drift`, `sqlite3`;
+- claves y huella: `cryptography`, `flutter_secure_storage`, `local_auth_android`;
+- avisos: `flutter_local_notifications`, `timezone`;
+- PC: `tray_manager`, `launch_at_startup`.
+
+### Construida por un equipo de agentes de IA
+
+Remi se construye con **7 agentes de [Claude Code](https://claude.com/claude-code)**. Cada uno tiene su rol, sus carpetas y sus reglas, y están definidos en [`.claude/agents/`](.claude/agents/):
+
+| Agente | Se ocupa de |
+|---|---|
+| líder | Reparte las tareas, une las piezas, compila y mantiene el plan |
+| ui-builder | Pantallas, tema y accesibilidad |
+| data-engineer | Base cifrada, modelos y repeticiones |
+| notifications-engineer | Avisos, bandeja, resumen de las 00:00 y el código nativo de Windows y Android |
+| security-sync-engineer | Claves, PIN, bloqueo y, más adelante, sincronización |
+| qa-tester | Pruebas de punta a punta |
+| reviewer | Revisión de solo lectura, con foco en seguridad |
+
+Así trabajan:
+1. Los constructores trabajan en paralelo, en carpetas separadas, sobre contratos compartidos ([`PLAN.md`](PLAN.md)).
+2. qa-tester prueba flujos completos.
+3. El revisor busca fallas de seguridad antes de cerrar cada fase.
+
+Las reglas comunes están en [`CLAUDE.md`](CLAUDE.md).
+
+## Compilar y probar
+
+Requisitos:
+- Flutter 3.50.3 y JDK 17.
+- Android SDK con la plataforma 37 y el NDK 28.2.13676358.
+- Para Windows:
+  - Visual Studio 2022 Build Tools con «Desarrollo de escritorio con C++» y el componente **ATL**;
+  - Modo de desarrollador activado.
+
+```powershell
+flutter pub get
+flutter test                    # todas las pruebas
+flutter build apk --release     # Android
+flutter build windows --release # Windows
+```
+
+En Windows conviene usar [`tool/flutter.ps1`](tool/flutter.ps1), que fija el entorno para que no se recompile el código nativo en cada prueba: `& .\tool\flutter.ps1 test`.
+
+> En una PC con **Smart App Control** activado, Windows bloquea los programas compilados en el propio equipo y sin firma digital.
+
+## Próximas fases
+
+2. **Dinero:**
+   - pagos parciales y saldo por persona;
+   - mensaje amable de cobro por WhatsApp o SMS;
+   - facturas del mes y modo discreto para los montos.
+3. **Sincronización y respaldo:**
+   - emparejar el celular y la PC con un código QR;
+   - sincronizar cifrado por el Wi-Fi de casa, sin nube;
+   - respaldo cifrado con contraseña.
+4. **Comodidad:**
+   - escritura rápida («Juan me debe 150 el viernes»), resuelta con reglas, sin IA de pago;
+   - atajos de teclado y calendario;
+   - widget del celular y sugerencias.
+
+## Licencia
+
+Proyecto personal de portafolio, sin licencia de uso por ahora: puedes ver el código, pero no reutilizarlo sin permiso. Las fuentes de [`assets/fonts/`](assets/fonts/) tienen su propia licencia (SIL Open Font License).

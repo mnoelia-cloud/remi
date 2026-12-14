@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan de Remi</title>
+<meta name="claude:search" content="Plan de producto en español para Remi, una app de recordatorios de fechas, deudas y pagos para un celular Android y una PC con Windows. Incluye una maqueta interactiva de la app de escritorio con tema oscuro de justiciero (negro, metal, hueso y rojo), portadas de escenas nocturnas con grano, separadores de cadenas, títulos con serifa y citas estoicas al estilo de un tablero de Notion, diseños del celular, seguridad, sincronización por Wi-Fi y el equipo de agentes que la construye. Parecido a una app de recordatorios o de tareas con libro de deudas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600;700&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a0a0b;--p1:#101113;--p2:#16171a;--p3:#1e2024;--p4:#27292e;--ln:#2d2f34;--ink:#ece8df;--mut:#a7a59f;--red:#d0101e;--redt:#ff5050;--redk:#2a0b0e;--serif:"IM Fell English",Georgia,"Times New Roman",serif;--chain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='10'%3E%3Crect x='1' y='1.5' width='15' height='7' rx='3.5' fill='none' stroke='%23a9a59c' stroke-width='2'/%3E%3Crect x='13' y='4' width='12' height='2' rx='1' fill='%23716e68'/%3E%3Crect x='-3' y='4' width='5' height='2' rx='1' fill='%23716e68'/%3E%3C/svg%3E")}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Barlow,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{font-family:var(--serif);font-weight:400;line-height:1.08;margin:0}
+h1{font-size:clamp(34px,4.4vw,48px)}
+h2{font-size:clamp(30px,3.6vw,42px)}
+h3{font-size:25px}
+.sh h2::before{content:"† | ";color:var(--redt)}
+p{margin:.5em 0 0;max-width:68ch}
+a{color:var(--redt)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--redt);outline-offset:2px}
+pre,.scroll{overflow-x:auto}
+code{overflow-wrap:anywhere}
+.band{padding-block:clamp(32px,5vw,72px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.alt{background:var(--p1);border-block:1px solid var(--ln)}
+.mut{color:var(--mut)}
+.late{color:var(--redt)}
+i.ico{display:inline-flex;width:20px;height:20px;flex:none}
+i.ico svg,.tile svg,.ti svg,.dk svg,.stat svg,.qa svg,.ib svg,.fab svg,.ck svg{width:100%;height:100%;display:block}
+.btn{min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--ln);background:var(--p3);font-weight:600;cursor:pointer}
+.btn:hover{border-color:var(--mut)}
+.btn.r{background:var(--red);border-color:var(--red);color:#fff}
+.btn.r:hover{background:#e01424}
+
+/* portada */
+.hero{position:relative;background:var(--bg)}
+.hero::before{content:"";position:absolute;left:0;right:0;top:0;height:min(600px,85vh);background:linear-gradient(rgba(10,10,11,.15),rgba(10,10,11,.62) 55%,var(--bg)),var(--city,none) center 45%/cover no-repeat}
+.hero > .wrap{position:relative}
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px clamp(20px,4vw,56px);align-items:end;margin-bottom:28px}
+.top h1,.lead{text-shadow:0 2px 10px rgba(0,0,0,.8)}
+.mark{display:flex;align-items:flex-end;gap:14px;margin-bottom:14px}
+.logo{height:clamp(62px,8vw,92px);width:auto;display:block}
+.emb{width:52px;height:62px;color:var(--red);display:block;flex:none}
+.lead{font-size:18px;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{border:1px solid var(--ln);background:var(--p2);border-radius:999px;padding:5px 12px;font-size:14px;font-weight:600}
+.chip.r{background:var(--red);border-color:var(--red);color:#fff}
+.try{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:18px}
+.try > span{font-weight:600;margin-right:4px}
+.ex{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--ln);background:var(--p2);cursor:pointer;font-weight:500}
+.ex:hover{border-color:var(--red)}
+.try .btn{margin-left:auto}
+.note{font-size:15px;color:var(--mut);margin-top:14px;max-width:none}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--ln);margin-top:28px}
+.figs div{padding:18px 18px 0 0}
+.figs b{display:block;font:400 clamp(38px,4.4vw,52px)/1 "Bebas Neue",Impact,sans-serif}
+.figs b.r{color:var(--redt)}
+.figs span{color:var(--mut);font-size:15px}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}.try .btn{margin-left:0}}
+@media(max-width:700px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* navegación */
+.links{display:flex;gap:4px;padding:8px max(5vw,16px);background:rgba(10,10,11,.95);border-bottom:1px solid var(--ln)}
+.links a{flex:none;color:var(--mut);text-decoration:none;font-weight:600;font-size:15px;padding:10px;border-radius:6px}
+.links a:hover{color:var(--ink);background:var(--p3)}
+@media(min-width:900px){.links{position:sticky;top:0;z-index:20}}
+
+/* ventana de PC */
+.win{position:relative;background:var(--p1);border:1px solid #35373d;border-radius:14px;overflow:hidden;box-shadow:0 40px 90px rgba(0,0,0,.65),0 0 0 1px rgba(208,16,30,.14)}
+.wbar{position:relative;display:flex;align-items:center;gap:12px;padding:10px 14px;background:linear-gradient(#1b1c1f,#141517);border-bottom:1px solid var(--ln);z-index:4}
+.brand{display:flex;align-items:center;gap:8px;flex:none}
+.brand svg{width:24px;height:29px;color:var(--red)}
+.brand span{font:400 27px/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.05em}
+.qa{flex:1;display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--ln);border-radius:9px;padding:0 6px 0 12px;max-width:640px;margin:0 auto}
+.qa:focus-within{border-color:var(--red)}
+.qa > i.ico{width:18px;height:18px;color:var(--mut)}
+.qa input{flex:1;min-height:42px;background:none;border:0;color:var(--ink);font:16px Barlow,sans-serif;outline:none}
+.qa input::placeholder{color:#7d7b76}
+.kbd{border:1px solid var(--ln);background:var(--p3);border-radius:6px;font-size:13px;padding:5px 9px;cursor:pointer;color:var(--mut)}
+.ib{width:44px;height:42px;display:grid;place-items:center;border-radius:8px;border:1px solid var(--ln);background:var(--p3);cursor:pointer;padding:0}
+.ib:hover{border-color:var(--red);color:var(--redt)}
+.ib i.ico{width:20px;height:20px}
+.wctl{display:flex;gap:16px;flex:none;padding-left:4px;align-items:center}
+.wctl i{width:12px;height:12px;display:block}
+.wctl i:nth-child(1){height:2px;background:var(--mut)}
+.wctl i:nth-child(2){border:2px solid var(--mut)}
+.wctl i:nth-child(3){background:linear-gradient(45deg,transparent 43%,var(--mut) 43% 57%,transparent 57%),linear-gradient(-45deg,transparent 43%,var(--mut) 43% 57%,transparent 57%)}
+.cols{display:grid;grid-template-columns:250px minmax(0,1fr) 310px}
+.side{background:var(--p2);border-right:1px solid var(--ln);padding:14px;display:flex;flex-direction:column;gap:4px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.tile{cursor:pointer;background:var(--p4);border-radius:10px;padding:9px 10px;display:grid;grid-template-columns:22px 1fr;align-items:center;gap:4px 6px;min-height:66px;border:1px solid transparent;text-align:left}
+.tile:hover{border-color:#4a4c52}
+.tile svg{width:20px;height:20px;color:var(--mut)}
+.tile .n{font:400 28px/1 "Bebas Neue",Impact,sans-serif;text-align:right}
+.tile .k{grid-column:1/-1;font-size:14px;font-weight:600}
+.tile.on{background:var(--red);color:#fff}
+.tile.on svg{color:#fff}
+.lh{font-size:14px;font-weight:700;color:var(--mut);margin:6px 4px 2px}
+.lists{display:grid;gap:2px}
+.li{cursor:pointer;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:8px;font-weight:500;min-height:42px;background:none;border:0;text-align:left;width:100%}
+.li i{width:12px;height:12px;border-radius:3px;flex:none}
+.li span{flex:1}
+.li em{font-style:normal;color:var(--mut);font-size:14px}
+.li:hover{background:var(--p3)}
+.li.on{background:var(--p4);box-shadow:inset 0 0 0 1px var(--red)}
+.stat{margin-top:auto;padding-top:12px;border-top:1px solid var(--ln);font-size:13px;color:var(--mut);display:grid;gap:8px}
+.stat div{display:flex;gap:8px;align-items:center}
+.stat i.ico{width:16px;height:16px;color:var(--ink)}
+.lst{position:relative;padding:18px 20px 16px;border-right:1px solid var(--ln)}
+.cov{position:relative;height:132px;margin:-18px -20px 0;border-bottom:1px solid var(--ln)}
+.pi{position:absolute;left:20px;bottom:-29px;width:60px;height:60px;border-radius:8px;background:var(--ink);color:#0a0a0b;border:3px solid var(--p1);padding:7px 10px;box-shadow:0 8px 18px rgba(0,0,0,.55)}
+.pi svg{width:100%;height:100%;display:block}
+.lhd{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:40px 0 2px}
+.lhd h3{font-size:38px}
+#vt::before{content:"† | ";color:var(--redt)}
+.vq{font:italic 17px/1.35 var(--serif);color:var(--mut);margin:0 0 4px}
+.grp{font-size:14px;font-weight:700;color:var(--mut);margin:20px 0 6px;display:flex;justify-content:space-between;align-items:center;padding-bottom:13px;background:var(--chain) left bottom/24px 10px repeat-x}
+.grp span:first-child{background:var(--p4);color:var(--ink);border-radius:4px;padding:2px 10px}
+.grp span:first-child::before{content:"† ";color:var(--redt)}
+.grp.late{color:var(--redt)}
+.grp.late span:first-child{background:var(--redk);color:var(--redt)}
+.orn{display:flex;align-items:center;gap:12px;margin-top:26px;color:#5d5f65}
+.orn::before,.orn::after{content:"";flex:1;height:10px;background:var(--chain) center/24px 10px repeat-x;opacity:.55}
+.orn svg{width:22px;height:26px;flex:none}
+.spics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 8px}
+.spics i{height:88px;border-radius:8px;border:1px solid var(--ln)}
+.dimg{height:116px;margin:-18px -18px 16px;border-bottom:1px solid var(--ln)}
+.dimg + .dk{margin-top:0}
+.row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;cursor:pointer;min-height:48px}
+.row:hover{background:var(--p2)}
+.row.on{background:var(--p3);box-shadow:inset 0 0 0 1px #3c3e44}
+.ck{width:26px;height:26px;border-radius:50%;border:2px solid #61636a;background:none;cursor:pointer;display:grid;place-items:center;padding:5px}
+.ck:hover{border-color:var(--red)}
+.dn .ck{background:var(--red);border-color:var(--red);color:#fff}
+.dn .ti b{text-decoration:line-through;color:var(--mut)}
+.ti{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ti svg{width:17px;height:17px;color:var(--mut);flex:none}
+.ti b{font-weight:600}
+.ti em{font-style:normal;font-weight:700;background:var(--p4);border-radius:5px;padding:0 7px;font-size:14px}
+.du{font-size:14px;color:var(--mut);white-space:nowrap}
+.du.late{color:var(--redt);font-weight:700}
+.empty{color:var(--mut);padding:24px 4px}
+.fabw{position:sticky;bottom:6px;display:flex;justify-content:flex-end;pointer-events:none;margin-top:12px}
+.fab{pointer-events:auto;width:54px;height:54px;border-radius:50%;border:0;background:var(--red);color:#fff;cursor:pointer;display:grid;place-items:center;box-shadow:0 10px 24px rgba(208,16,30,.35);padding:15px}
+.det{padding:18px 18px 24px;background:var(--p2)}
+.dk{font-size:13px;font-weight:700;color:var(--mut);display:flex;align-items:center;gap:6px;margin:14px 0 6px}
+.dk svg{width:16px;height:16px}
+.det > .dk:first-child{margin-top:0}
+.det h3{font-size:29px}
+.big{font:400 48px/1 "Bebas Neue",Impact,sans-serif;margin-top:8px}
+.bar{height:8px;background:var(--p4);border-radius:4px;margin:10px 0 4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--red)}
+.det dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:14px 0 0;font-size:15px}
+.det dt{color:var(--mut)}
+.det dd{margin:0}
+.hist{width:100%;border-collapse:collapse;font-size:15px}
+.hist td{padding:5px 8px 5px 0;border-bottom:1px solid var(--ln)}
+.hist td:last-child{text-align:right;font-weight:600;padding-right:0}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.acts .btn{flex:1 1 120px}
+.xtra{margin-top:12px}
+.msg{background:var(--p4);border-radius:12px 12px 12px 2px;padding:10px 12px;font-size:15px}
+.mrow{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.mrow .btn{flex:1 1 auto}
+.pay{display:flex;gap:8px}
+.pay input{flex:1;min-height:44px;background:var(--bg);border:1px solid var(--ln);border-radius:8px;color:var(--ink);font:16px Barlow,sans-serif;padding:0 10px}
+.qp{position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);width:min(540px,calc(100% - 24px));background:#1c1d21;border:1px solid #3c3e44;border-radius:12px;padding:16px;box-shadow:0 24px 50px rgba(0,0,0,.65)}
+.qp h4{font-size:25px;margin-top:4px}
+.kv{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.kv span{background:var(--p4);border-radius:6px;padding:3px 9px;font-size:15px}
+.kv b{color:var(--mut);font-weight:600;margin-right:5px}
+.lock{position:absolute;inset:0;background:linear-gradient(rgba(10,10,11,.86),rgba(10,10,11,.95)),var(--wall,none) center/cover;background-color:#0a0a0b;display:grid;place-items:center;align-content:center;z-index:9;text-align:center;padding:24px}
+.lock .emb{margin:0 auto 10px;width:62px;height:74px}
+.lock h3{font-size:31px}
+.dots{display:flex;gap:12px;justify-content:center;margin:16px 0}
+.dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--mut)}
+.dots i.f{background:var(--ink);border-color:var(--ink)}
+.pad{display:grid;grid-template-columns:repeat(3,66px);gap:10px;justify-content:center}
+.pad button{height:52px;border-radius:10px;border:1px solid var(--ln);background:var(--p3);font:400 28px/1 "Bebas Neue",Impact,sans-serif;cursor:pointer}
+.pad button:hover{border-color:var(--red)}
+.pad .del{font:600 15px Barlow,sans-serif}
+.mid{position:absolute;right:16px;bottom:16px;width:min(360px,calc(100% - 32px));background:#1d1e22;border:1px solid #3c3e44;border-radius:10px;padding:12px 14px;z-index:8;box-shadow:0 18px 40px rgba(0,0,0,.6);opacity:0;visibility:hidden;transform:translateY(16px);pointer-events:none;transition:opacity .25s,transform .25s,visibility .25s}
+.mid.show{opacity:1;visibility:visible;transform:none;pointer-events:auto}
+.mh{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
+.mh svg{width:14px;height:17px;color:var(--red)}
+.mid b{display:block;margin-top:6px}
+.tst{position:absolute;left:50%;bottom:16px;transform:translate(-50%,16px);background:var(--ink);color:#111;border-radius:8px;padding:6px 6px 6px 14px;display:flex;gap:10px;align-items:center;font-weight:600;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s,transform .2s,visibility .2s;z-index:10;max-width:calc(100% - 32px)}
+.tst.show{opacity:1;visibility:visible;transform:translate(-50%,0);pointer-events:auto}
+.tst button{background:#111;color:#fff;border:0;border-radius:6px;padding:0 12px;min-height:36px;cursor:pointer}
+@media(min-width:1101px){.cols{height:680px}.side,.lst,.det{overflow-y:auto}}
+@media(max-width:1100px){.cols{grid-template-columns:230px minmax(0,1fr)}.det{grid-column:1/-1;border-top:1px solid var(--ln)}.lst{border-right:0}.mid,.tst{position:fixed}.lock{place-items:start center;align-content:start;padding-top:48px}}
+@media(max-width:720px){.cols{grid-template-columns:minmax(0,1fr)}.side{border-right:0;border-bottom:1px solid var(--ln)}.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.lists{display:flex;flex-wrap:wrap;gap:4px}.li{width:auto;background:var(--p3)}.lh,.wctl{display:none}.wbar{flex-wrap:wrap}.qa{order:3;flex-basis:100%;max-width:none}.ib{margin-left:auto}.lst{padding:14px 12px}.cov{margin:-14px -12px 0;height:112px}.pi{left:12px}.spics{display:none}}
+@media(prefers-reduced-motion:reduce){.mid,.tst{transition:none}}
+
+/* secciones */
+.sh{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 40px;align-items:end;margin-bottom:30px}
+.sh p{margin:0}
+@media(max-width:860px){.sh{grid-template-columns:minmax(0,1fr)}}
+.ideas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px}
+.ideas h3{border-bottom:2px solid var(--red);padding-bottom:8px}
+.ipic{aspect-ratio:16/10;border-radius:8px;border:1px solid var(--ln);margin-bottom:14px}
+.ideas li b::before{content:"† ";color:var(--mut)}
+.ideas li.fav b::before{color:var(--redt)}
+.ideas ul{list-style:none;padding:0;margin:6px 0 0}
+.ideas li{padding:10px 0;border-bottom:1px solid var(--ln)}
+.ideas li b{display:block}
+.ideas li span{color:var(--mut);font-size:15px}
+.ideas li.fav b{color:var(--redt)}
+@media(max-width:1000px){.ideas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.ideas{grid-template-columns:minmax(0,1fr)}}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:12px 14px 12px 0;border-bottom:1px solid var(--ln);vertical-align:top}
+th{font-size:14px;color:var(--mut);font-weight:700}
+td:first-child{font-weight:600}
+.tic{display:flex;align-items:center;gap:10px}
+.tic i.ico{width:20px;height:20px;color:var(--redt)}
+td small{display:block;color:var(--mut);font-weight:400;font-size:14px;padding-left:30px}
+code.f{font-size:14px;background:var(--p3);padding:2px 6px;border-radius:5px}
+
+/* celulares */
+.phones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+@media(max-width:1100px){.phones{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.phones{grid-template-columns:minmax(0,1fr)}}
+.ph{margin:0;display:flex;flex-direction:column;align-items:center}
+.dev{width:100%;max-width:272px;aspect-ratio:9/19.5;background:#050506;border:1px solid #3d3f45;border-radius:30px;padding:9px;box-shadow:0 22px 50px rgba(0,0,0,.6)}
+.scr{height:100%;border-radius:22px;background:var(--p1);overflow:hidden;display:flex;flex-direction:column;position:relative;font-size:13px;line-height:1.35}
+.scr::before{content:"";position:absolute;top:8px;left:50%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#000;box-shadow:0 0 0 2px #1b1b1e}
+.sb{display:flex;justify-content:space-between;padding:7px 18px 0;color:var(--mut)}
+.pc{flex:1;padding:8px 14px;display:flex;flex-direction:column;gap:5px;overflow:hidden}
+.phd{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:30px}
+.phd h4{font-size:22px;flex:1}
+.pcov{height:70px;margin:-8px -14px 0;flex:none}
+.pcov + .phd{margin-top:-22px;position:relative}
+.pcov + .phd h4{text-shadow:0 2px 8px #000}
+.phd i.ico{width:18px;height:18px;color:var(--mut)}
+.sum{background:var(--p4);border-radius:12px;padding:9px 12px}
+.sum b{font-size:15px}
+.sumr{display:flex;justify-content:space-between;margin-top:3px}
+.disc{letter-spacing:.15em;font-weight:700}
+.pg{color:var(--mut);font-weight:700;margin-top:5px;padding-bottom:8px;background:var(--chain) left bottom/17px 7px repeat-x}
+.pg.late{color:var(--redt)}
+.pr{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--ln)}
+.pr i.k{width:15px;height:15px;border-radius:50%;border:2px solid #61636a;flex:none}
+.pr span{margin-left:auto;color:var(--mut);white-space:nowrap}
+.pr span.late{color:var(--redt);font-weight:700}
+.pin{margin-top:auto;border:1px solid var(--ln);border-radius:10px;padding:9px 12px;color:var(--mut);background:var(--bg)}
+.pin.on{margin-top:0;border-color:var(--red);color:var(--ink)}
+.ptab{display:flex;justify-content:space-around;align-items:center;border-top:1px solid var(--ln);padding:8px 6px 14px;color:var(--mut)}
+.ptab i.ico{width:22px;height:22px}
+.ptab .on{color:var(--redt)}
+.ptab .fb{width:40px;height:40px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center}
+.kvp{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 10px;background:var(--p3);border-radius:10px;padding:9px 12px;margin:0}
+.kvp dt{color:var(--mut)}
+.kvp dd{margin:0;font-weight:600}
+.tg{display:flex;flex-wrap:wrap;gap:5px}
+.tg span{border:1px solid var(--ln);border-radius:999px;padding:3px 9px}
+.tg .on{background:var(--red);border-color:var(--red);color:#fff}
+.pbtn{background:var(--red);color:#fff;text-align:center;border-radius:10px;padding:9px 6px;font-weight:700}
+.pbtn.o{background:none;border:1px solid var(--ln);color:var(--ink)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px}
+.pbig{font:400 40px/1 "Bebas Neue",Impact,sans-serif}
+.scr .msg{font-size:13px;padding:8px 10px}
+.share{display:flex;gap:6px}
+.share span{flex:1;text-align:center;border:1px solid var(--ln);border-radius:8px;padding:5px 0}
+.set{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--ln)}
+.set span:last-child{color:var(--mut)}
+.sw{width:30px;height:18px;border-radius:9px;background:var(--red);position:relative;flex:none}
+.sw::after{content:"";position:absolute;right:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.ph figcaption{text-align:center;margin-top:14px;color:var(--mut);font-size:15px;max-width:272px}
+.ph figcaption b{display:block;font:400 23px/1.15 var(--serif);color:var(--ink)}
+
+/* diagramas */
+figure{margin:0}
+figcaption{color:var(--mut);font-size:15px;margin-top:12px;max-width:72ch}
+.dia{color:var(--ink)}
+.dia svg{width:100%;min-width:720px;height:auto;display:block}
+.dia text{fill:currentColor;font:15px Barlow,sans-serif}
+.dia .t{font:24px "Bebas Neue",Impact,sans-serif}
+.dia .m{fill:var(--mut);font-size:14px}
+.dia .w{fill:#fff}
+.dia .lr{fill:var(--redt)}
+.dia .bx{fill:var(--p2);stroke:var(--ln);stroke-width:1.5}
+.dia .ly{fill:var(--p3)}
+.dia .ly.r{fill:var(--redk);stroke:var(--red);stroke-width:1.5}
+.dia .rd{fill:var(--red)}
+.dia .ln{stroke:currentColor;stroke-width:2;fill:none}
+.dia .lnr{stroke:var(--redt);stroke-width:2;fill:none}
+.dia .dash{stroke:var(--mut);stroke-dasharray:6 6;stroke-width:2;fill:none}
+.sec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 28px;margin-top:30px}
+.sec div{padding:14px 0;border-top:1px solid var(--ln)}
+.sec b{display:block;font-size:18px}
+.sec span{color:var(--mut);font-size:16px}
+@media(max-width:900px){.sec{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.sec{grid-template-columns:minmax(0,1fr)}}
+
+/* pasos */
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.steps > div{position:relative;padding:0 22px 0 0}
+.steps > div::before{content:"";position:absolute;top:22px;left:46px;right:0;height:2px;background:var(--ln)}
+.steps > div:last-child::before{display:none}
+.dot{width:46px;height:46px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;position:relative;z-index:1}
+.dot i.ico{width:22px;height:22px}
+.steps h3{font-size:24px;margin-top:14px}
+.steps p{font-size:16px;color:var(--mut)}
+@media(max-width:860px){.steps{grid-template-columns:minmax(0,1fr);gap:22px}.steps > div{padding:0 0 0 62px}.dot{position:absolute;left:0;top:0}.steps > div::before{top:46px;left:22px;right:auto;bottom:-22px;width:2px;height:auto}.steps h3{margin-top:8px}}
+
+.mn{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:40px;align-items:start}
+.mn ul{list-style:none;margin:0;padding:0}
+.mn li{padding:14px 0;border-top:1px solid var(--ln)}
+.mn li b{display:block;font-size:18px}
+.mn li span{color:var(--mut)}
+.toastbox{background:var(--p2);border:1px solid var(--ln);border-radius:14px;padding:22px}
+.toastbox .btn{width:100%;margin-top:14px}
+@media(max-width:860px){.mn{grid-template-columns:minmax(0,1fr)}}
+
+.tech{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px}
+.tech ul{margin:10px 0 0;padding-left:20px}
+.tech li{margin-bottom:10px}
+.pk div{display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px;border-top:1px solid var(--ln);padding:10px 0}
+.pk div > b{color:var(--mut);font-weight:600;font-size:15px}
+.pk code{font-size:14px;background:var(--p3);padding:2px 7px;border-radius:5px;margin:0 4px 4px 0;display:inline-block}
+.cost{margin-top:34px;border-top:2px solid var(--red)}
+.cost div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:8px 24px;padding:12px 0;border-bottom:1px solid var(--ln)}
+.cost b{font-weight:600}
+.cost span{color:var(--mut)}
+@media(max-width:860px){.tech{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.pk div,.cost div{grid-template-columns:minmax(0,1fr);gap:4px}}
+
+.code{background:#060607;border:1px solid var(--ln);border-radius:10px;margin-top:18px}
+.codehd{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 8px 6px 16px;border-bottom:1px solid var(--ln);font-size:14px;color:var(--mut)}
+.codehd .btn{min-height:38px;padding:0 14px}
+.code pre{margin:0;padding:16px 18px;font:14px/1.6 "Cascadia Code",Consolas,"SFMono-Regular",monospace;color:#dcd8cf}
+
+.risk div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:6px 32px;padding:16px 0;border-top:1px solid var(--ln)}
+.risk b{font-size:18px}
+.risk span{color:var(--mut)}
+@media(max-width:700px){.risk div{grid-template-columns:minmax(0,1fr)}}
+
+/* imágenes: dibujos propios generados en la página */
+[data-art]{background-color:#111;background-image:var(--art,none);background-size:cover;background-position:center}
+[data-art=city]{--art:var(--city)}[data-art=roof]{--art:var(--roof)}[data-art=chains]{--art:var(--chains)}[data-art=blinds]{--art:var(--blinds)}[data-art=wall]{--art:var(--wall)}[data-art=lamp]{--art:var(--lamp)}[data-art=alley]{--art:var(--alley)}
+.photo{min-height:clamp(180px,24vw,290px);display:grid;place-items:center;text-align:center;padding:32px max(5vw,16px);background-image:linear-gradient(rgba(10,10,11,.28),rgba(10,10,11,.6)),var(--art,none);border-block:1px solid var(--ln)}
+.photo blockquote{margin:0;max-width:28ch;font:italic 400 clamp(24px,3.2vw,38px)/1.2 var(--serif);color:#f4f0e7;text-shadow:0 2px 14px #000,0 0 3px #000}
+.photo cite{display:block;margin-top:10px;font:500 15px Barlow,sans-serif;color:#d6d1c7}
+.chainband{height:46px;margin:0 max(5vw,16px);background:var(--chain) center/36px 15px repeat-x;opacity:.5}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:60;background:var(--grain,none)}
+.end{background:var(--red);color:#fff}
+.end p{font-size:18px}
+.end .small{font-size:15px;opacity:.85;margin-top:18px}
+
+@media(max-width:600px){table{font-size:15px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--ln)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-weight:600}.stack td:empty{display:none}td small{padding-left:0}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="skull" viewBox="0 0 100 120"><path fill="currentColor" fill-rule="evenodd" d="M50 4C23 4 8 23 8 48c0 15 6 26 15 32v14c0 5 4 9 9 9h36c5 0 9-4 9-9V80c9-6 15-17 15-32C92 23 77 4 50 4zM20 49l24 6-2 13c-6 5-17 3-22-4zM80 49l-24 6 2 13c6 5 17 3 22-4zM50 72l-7 13h14zM28 90h44v3H28zM34 93h4v12h-4zM43 93h4v12h-4zM53 93h4v12h-4zM62 93h4v12h-4z"/></symbol>
+</svg>
+
+<header class="band hero">
+ <div class="wrap">
+  <div class="top">
+   <div>
+    <div class="mark"><svg class="emb" aria-hidden="true"><use href="#skull"/></svg><canvas id="logo" class="logo" width="260" height="150" role="img" aria-label="Remi"></canvas></div>
+    <h1>Remi: tus fechas, deudas y pagos, bajo control cada día</h1>
+   </div>
+   <div>
+    <p class="lead">Una sola app para tu Samsung S25 Ultra y tu PC con Windows. Guarda todo cifrado en tus propios dispositivos, se sincroniza solo por el Wi-Fi de casa y cada noche, a las 00:00, te deja en la PC el resumen del día.</p>
+    <div class="chips"><span class="chip r">Decidido</span><span class="chip">Flutter</span><span class="chip">Sincroniza por Wi-Fi de casa</span><span class="chip">Solo PIN en la PC</span><span class="chip">Huella o PIN en el S25</span><span class="chip">Para una persona</span></div>
+   </div>
+  </div>
+
+  <div class="win" id="win" aria-label="Maqueta interactiva de Remi para PC">
+   <div class="wbar">
+    <div class="brand"><svg aria-hidden="true"><use href="#skull"/></svg><span>Remi</span></div>
+    <form id="qa" class="qa" autocomplete="off">
+     <i class="ico" data-ic="search"></i>
+     <input id="qai" type="text" placeholder="Escribe: Juan me debe 150 el viernes" aria-label="Escritura rápida">
+     <button type="submit" class="kbd">Enter</button>
+    </form>
+    <button id="lockb" class="ib" aria-label="Bloquear Remi"><i class="ico" data-ic="lock"></i></button>
+    <div class="wctl" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div id="qp" class="qp" hidden></div>
+   </div>
+   <div class="cols">
+    <div class="side">
+     <div class="tiles" id="tiles"></div>
+     <div class="spics" aria-hidden="true"><i data-art="wall"></i><i data-art="alley"></i></div>
+     <div class="lh">Mis listas</div>
+     <div class="lists" id="lists"></div>
+     <div class="stat">
+      <div><i class="ico" data-ic="lock"></i>Cifrado AES-256 · se bloquea en 5 min</div>
+      <div><i class="ico" data-ic="wifi"></i>Sincronizado con el S25 Ultra · 23:41</div>
+     </div>
+    </div>
+    <div class="lst">
+     <div class="cov" id="cov" data-art="city"><span class="pi" aria-hidden="true"><svg><use href="#skull"/></svg></span></div>
+     <div class="lhd"><h3 id="vt">Hoy</h3><span id="vs" class="mut"></span></div>
+     <p class="vq" id="vq"></p>
+     <div id="rows"></div>
+     <div class="orn" aria-hidden="true"><svg><use href="#skull"/></svg></div>
+     <div class="fabw"><button class="fab" id="fab" aria-label="Nuevo recordatorio"><i class="ico" data-ic="plus"></i></button></div>
+    </div>
+    <div class="det" id="det" aria-live="polite"></div>
+   </div>
+   <div class="lock" id="lock" hidden>
+    <div>
+     <svg class="emb" aria-hidden="true"><use href="#skull"/></svg>
+     <h3>Remi está bloqueado</h3>
+     <p class="mut" style="margin:6px auto 0">Escribe tu PIN</p>
+     <div class="dots" id="dots"></div>
+     <div class="pad" id="pad">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <span></span><button data-k="0">0</button><button data-k="del" class="del" aria-label="Borrar">Borrar</button>
+     </div>
+     <p class="mut" style="font-size:14px;margin:14px auto 0">En esta maqueta, cualquier PIN de 6 dígitos abre.</p>
+    </div>
+   </div>
+   <div class="mid" id="mid" role="status">
+    <div class="mh"><svg aria-hidden="true"><use href="#skull"/></svg>Remi · 00:00</div>
+    <b>Tu resumen del sábado 12 de diciembre</b>
+    <span class="mut" id="midc">3 para hoy · 2 vencidos</span>
+    <div class="mrow"><button class="btn r" data-m="open">Abrir</button><button class="btn" data-m="later">Recordar a las 8:00</button></div>
+   </div>
+   <div class="tst" id="tst" role="status"></div>
+  </div>
+
+  <div class="try">
+   <span>Prueba la escritura rápida:</span>
+   <button class="ex" data-ex="Juan me debe 150 el viernes">Juan me debe 150 el viernes</button>
+   <button class="ex" data-ex="Le debo 80 a Sofía el 20">Le debo 80 a Sofía el 20</button>
+   <button class="ex" data-ex="Pagar luz 40 el 19 cada mes">Pagar luz 40 el 19 cada mes</button>
+   <button class="ex" data-ex="Cumpleaños de Ana el 3 de enero">Cumpleaños de Ana el 3 de enero</button>
+   <button class="btn r trymid">Ver el aviso de las 00:00</button>
+  </div>
+  <p class="note">Maqueta interactiva con datos de ejemplo: toca las tarjetas y las listas, marca pendientes, registra un pago o bloquea con el candado. Estilo nocturno inspirado en el Punisher: fotos de noche en blanco y negro con grano y toques de rojo, cadenas como separadores, títulos con serifa y una portada en cada lista, repartidas como en tu Notion. Las imágenes y la calavera son dibujos propios hechos dentro de la página; no uso fotos ni el logo de Marvel, que es una marca registrada.</p>
+
+  <div class="figs">
+   <div><b class="r">$0</b><span>al mes: sin APIs de pago, sin nube y sin tienda</span></div>
+   <div><b>00:00</b><span>resumen diario en la PC, aunque haya estado apagada</span></div>
+   <div><b>AES-256</b><span>todo cifrado en el S25 y en la PC</span></div>
+   <div><b>7 agentes</b><span>construyen la app en 4 fases</span></div>
+  </div>
+ </div>
+</header>
+
+<nav class="links scroll" aria-label="Secciones">
+ <a href="#ideas">Ideas</a><a href="#avisos">Avisos</a><a href="#celular">Celular</a><a href="#seguridad">Seguridad</a><a href="#wifi">Wi-Fi</a><a href="#medianoche">00:00</a><a href="#tecnologia">Tecnología</a><a href="#datos">Datos</a><a href="#agentes">Agentes</a><a href="#fases">Fases</a><a href="#riesgos">Riesgos</a>
+</nav>
+
+<section class="band" id="ideas">
+ <div class="wrap">
+  <div class="sh"><h2>Ideas: lo esencial primero, lo cómodo al final</h2><p class="mut">En rojo, mis favoritas. Quité la IA de pago, la nube y lo de compartir con la familia, porque cuestan dinero o son para varias personas.</p></div>
+  <div class="ideas">
+   <div><div class="ipic" data-art="lamp"></div><h3>Fase 1 · Lo esencial</h3><ul>
+    <li class="fav"><b>Resumen a las 00:00 en la PC</b><span>Y uno matutino opcional en el celular.</span></li>
+    <li><b>Avisos según el tipo</b><span>Cada tipo trae los suyos; ver la tabla de abajo.</span></li>
+    <li><b>Posponer rápido</b><span>1 hora, esta noche, mañana o la próxima semana.</span></li>
+    <li><b>Lo vencido no se pierde</b><span>Reaparece en cada resumen hasta que lo termines.</span></li>
+    <li><b>Facturas que se renuevan</b><span>«Pagado» crea sola la del mes siguiente.</span></li>
+   </ul></div>
+   <div><div class="ipic" data-art="chains"></div><h3>Fase 2 · Dinero</h3><ul>
+    <li class="fav"><b>Mensaje amable de cobro</b><span>Listo para WhatsApp o SMS, o para copiar.</span></li>
+    <li><b>Pagos parciales</b><span>Saldo por persona, con historial.</span></li>
+    <li><b>Foto del recibo o pagaré</b><span>Guardada cifrada dentro de la deuda.</span></li>
+    <li><b>Modo discreto</b><span>Los montos se ven como •••• hasta que los tocas.</span></li>
+   </ul></div>
+   <div><div class="ipic" data-art="alley"></div><h3>Fase 3 · Sincronizar</h3><ul>
+    <li class="fav"><b>Wi-Fi de casa</b><span>Emparejas una vez con un código QR y listo.</span></li>
+    <li><b>Respaldo cifrado</b><span>Un archivo con contraseña que guardas donde quieras.</span></li>
+   </ul></div>
+   <div><div class="ipic" data-art="blinds"></div><h3>Fase 4 · Comodidad</h3><ul>
+    <li class="fav"><b>Escritura rápida sin internet</b><span>«Juan me debe 150 el viernes» llena el formulario. Lo hace con reglas dentro de la app, no con IA de pago. También puedes dictar con el teclado Samsung.</span></li>
+    <li><b>Atajos en la PC</b><span>Ctrl+N nuevo, Ctrl+K buscar y Ctrl+Alt+R para anotar desde cualquier programa.</span></li>
+    <li><b>Calendario y widget del S25</b><span>Más medicinas, documentos y cosas prestadas.</span></li>
+    <li><b>Sugerencias y racha</b><span>«Pagaste la luz el día 5 tres meses seguidos. ¿La hago mensual?», y una revisión cada domingo.</span></li>
+   </ul></div>
+  </div>
+ </div>
+</section>
+
+<div class="photo" data-art="roof"><blockquote>«No es lo que te pasa, sino cómo reaccionas a ello, lo que importa.»<cite>Epicteto</cite></blockquote></div>
+
+<section class="band alt" id="avisos">
+ <div class="wrap">
+  <div class="sh"><h2>Cada tipo de recordatorio avisa a su manera</h2><p class="mut">Los avisos por defecto se cambian en cada recordatorio. Lo poco importante no te interrumpe: va directo al resumen, y nada suena en tus horas de silencio.</p></div>
+  <table class="stack">
+   <thead><tr><th>Tipo</th><th>Avisos por defecto</th><th>Botones en la notificación</th></tr></thead>
+   <tbody>
+    <tr><td><span class="tic"><i class="ico" data-ic="gift"></i>Fechas y cumpleaños</span><small>cada año</small></td><td>3 días antes a las 9:00 y el mismo día a las 8:00</td><td>Hecho · Enviar saludo</td></tr>
+    <tr><td><span class="tic"><i class="ico" data-ic="in"></i>Deudas: me deben</span></td><td>El día del vencimiento, y luego cada 3 días hasta que paguen</td><td>Registrar pago · Enviar recordatorio</td></tr>
+    <tr><td><span class="tic"><i class="ico" data-ic="out"></i>Deudas: yo debo</span></td><td>2 días antes y el día del vencimiento</td><td>Marcar pagado</td></tr>
+    <tr><td><span class="tic"><i class="ico" data-ic="bill"></i>Facturas y suscripciones</span><small>cada mes</small></td><td>3 días antes y el día del vencimiento</td><td>Pagado (crea la del mes siguiente) · Posponer</td></tr>
+    <tr><td><span class="tic"><i class="ico" data-ic="task"></i>Tareas</span></td><td>A la hora elegida</td><td>Hecho · Posponer</td></tr>
+    <tr><td><span class="tic"><i class="ico" data-ic="med"></i>Medicinas</span></td><td>En cada toma</td><td>Tomada · Posponer 10 min</td></tr>
+    <tr><td><span class="tic"><i class="ico" data-ic="doc"></i>Documentos y renovaciones</span><small>carnet, pasaporte, seguro, garantía</small></td><td>30 días antes y 7 días antes</td><td>Hecho</td></tr>
+    <tr><td><span class="tic"><i class="ico" data-ic="lent"></i>Cosas prestadas</span></td><td>A las 2 semanas, y luego cada semana</td><td>Me la devolvieron</td></tr>
+   </tbody>
+  </table>
+ </div>
+</section>
+
+<section class="band" id="celular">
+ <div class="wrap">
+  <div class="sh"><h2>En el S25 Ultra: lo mismo, en tu bolsillo</h2><p class="mut">Mismo tema y mismos datos que en la PC. Pestañas abajo: Hoy, Calendario, nuevo, Dinero y Ajustes.</p></div>
+  <div class="phones">
+   <figure class="ph">
+    <div class="dev"><div class="scr">
+     <div class="sb"><span>8:00</span><span>87%</span></div>
+     <div class="pc">
+      <div class="pcov" data-art="city"></div>
+      <div class="phd"><h4>Sábado 12 dic</h4><i class="ico" data-ic="lock"></i></div>
+      <div class="sum"><b>3 hoy · 2 vencidos</b><div class="sumr"><span>A tu favor</span><span class="disc">••••</span></div><span class="mut">Toca para ver los montos</span></div>
+      <div class="pg late">Vencidos</div>
+      <div class="pr"><i class="k"></i>Factura de teléfono<span class="late">ayer</span></div>
+      <div class="pr"><i class="k"></i>Carla te debe<span class="late">hace 2 días</span></div>
+      <div class="pg">Hoy</div>
+      <div class="pr"><i class="k"></i>Cumpleaños de mamá<span>08:00</span></div>
+      <div class="pr"><i class="k"></i>Pastillas<span>08:00 · 20:00</span></div>
+      <div class="pr"><i class="k"></i>Llamar al dentista<span>10:30</span></div>
+      <div class="pin">Escribe algo…</div>
+     </div>
+     <div class="ptab"><i class="ico on" data-ic="today"></i><i class="ico" data-ic="cal"></i><span class="fb"><i class="ico" data-ic="plus"></i></span><i class="ico" data-ic="money"></i><i class="ico" data-ic="gear"></i></div>
+    </div></div>
+    <figcaption><b>Hoy</b>Modo discreto: los montos solo se ven al tocarlos.</figcaption>
+   </figure>
+   <figure class="ph">
+    <div class="dev"><div class="scr">
+     <div class="sb"><span>8:02</span><span>87%</span></div>
+     <div class="pc">
+      <div class="phd"><i class="ico" data-ic="x"></i><h4>Nuevo</h4></div>
+      <div class="pin on">Luz 40 cada mes el 19</div>
+      <div class="pg">Así lo entendí</div>
+      <dl class="kvp"><dt>Tipo</dt><dd>Factura</dd><dt>Monto</dt><dd>$40</dd><dt>Vence</dt><dd>sáb 19 dic</dd><dt>Repite</dt><dd>Cada mes</dd><dt>Avisos</dt><dd>3 días antes y el día</dd></dl>
+      <div class="pg">O elige el tipo</div>
+      <div class="tg"><span>Fecha</span><span>Deuda</span><span class="on">Factura</span><span>Tarea</span><span>Medicina</span><span>Documento</span><span>Prestado</span></div>
+      <div class="pbtn" style="margin-top:auto">Guardar</div>
+     </div>
+     <div class="ptab"><i class="ico" data-ic="today"></i><i class="ico" data-ic="cal"></i><span class="fb"><i class="ico" data-ic="plus"></i></span><i class="ico" data-ic="money"></i><i class="ico" data-ic="gear"></i></div>
+    </div></div>
+    <figcaption><b>Nuevo recordatorio</b>Lo entiende sin internet, con reglas dentro de la app.</figcaption>
+   </figure>
+   <figure class="ph">
+    <div class="dev"><div class="scr">
+     <div class="sb"><span>8:05</span><span>86%</span></div>
+     <div class="pc">
+      <div class="pcov" data-art="chains"></div>
+      <div class="phd"><i class="ico" data-ic="back"></i><h4>Carla</h4><i class="ico" data-ic="lock"></i></div>
+      <span class="mut">Te debe</span>
+      <div class="pbig">$200</div>
+      <span class="mut">de $300 · 33% pagado</span>
+      <div class="bar"><i style="width:33%"></i></div>
+      <span class="late">Venció jue 10 dic · hace 2 días</span>
+      <div class="pg">Historial</div>
+      <div class="pr">1 nov · Préstamo<span>$300</span></div>
+      <div class="pr">25 nov · Pagó<span>−$100</span></div>
+      <div class="row2"><div class="pbtn o">Registrar pago</div><div class="pbtn">Mensaje amable</div></div>
+      <div class="msg">¡Hola Carla! Te escribo para recordarte lo de los $200 que vencían el jueves 10. Cuando puedas, avísame. ¡Gracias!</div>
+      <div class="share"><span>WhatsApp</span><span>SMS</span><span>Copiar</span></div>
+     </div>
+     <div class="ptab"><i class="ico" data-ic="today"></i><i class="ico" data-ic="cal"></i><span class="fb"><i class="ico" data-ic="plus"></i></span><i class="ico on" data-ic="money"></i><i class="ico" data-ic="gear"></i></div>
+    </div></div>
+    <figcaption><b>Deuda</b>Pantalla protegida: no se puede capturar.</figcaption>
+   </figure>
+   <figure class="ph">
+    <div class="dev"><div class="scr">
+     <div class="sb"><span>8:06</span><span>86%</span></div>
+     <div class="pc">
+      <div class="phd"><h4>Ajustes</h4></div>
+      <div class="pg">Resúmenes</div>
+      <div class="set"><span>Resumen en la PC</span><span>00:00</span></div>
+      <div class="set"><span>Resumen en el celular</span><span>08:00</span></div>
+      <div class="set"><span>Horas de silencio</span><span>22:00–07:00</span></div>
+      <div class="pg">Seguridad</div>
+      <div class="set"><span>Desbloqueo</span><span>Huella o PIN</span></div>
+      <div class="set"><span>Bloquear tras</span><span>5 min</span></div>
+      <div class="set"><span>Modo discreto</span><i class="sw"></i></div>
+      <div class="set"><span>Avisos sin montos</span><i class="sw"></i></div>
+      <div class="set"><span>Bloquear capturas</span><i class="sw"></i></div>
+      <div class="pg">Sincronización</div>
+      <div class="set"><span>PC de casa</span><span>Emparejada</span></div>
+      <div class="set"><span>Respaldo cifrado</span><span>›</span></div>
+     </div>
+     <div class="ptab"><i class="ico" data-ic="today"></i><i class="ico" data-ic="cal"></i><span class="fb"><i class="ico" data-ic="plus"></i></span><i class="ico" data-ic="money"></i><i class="ico on" data-ic="gear"></i></div>
+    </div></div>
+    <figcaption><b>Ajustes</b>Toda la seguridad en un solo lugar.</figcaption>
+   </figure>
+  </div>
+  <p class="mut" style="margin-top:28px">Otras pantallas: <b style="color:var(--ink)">Dinero</b> (pestañas «Me deben» y «Debo», con el total y las facturas del mes) y <b style="color:var(--ink)">Calendario</b> (el mes con un punto por cada tipo de recordatorio).</p>
+ </div>
+</section>
+
+<div class="chainband" aria-hidden="true"></div>
+
+<section class="band alt" id="seguridad">
+ <div class="wrap">
+  <div class="sh"><h2>Tus datos no salen de tus dispositivos, y van cifrados</h2><p class="mut">Cada dispositivo guarda su copia cifrada. Lo único que viaja es la sincronización, por tu Wi-Fi, cifrada y solo entre los dos dispositivos emparejados.</p></div>
+  <figure class="dia">
+   <div class="scroll">
+    <svg viewBox="0 0 960 400" role="img" aria-label="El S25 Ultra y la PC guardan cada uno su base de datos cifrada con AES-256, protegida por huella o PIN en el celular y solo por PIN en la PC. Se sincronizan entre ellos por el Wi-Fi de casa, cifrado de punta a punta. Internet y la nube no se usan.">
+     <defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+     <circle class="ly" cx="452" cy="58" r="22"/><circle class="ly" cx="484" cy="44" r="30"/><circle class="ly" cx="516" cy="60" r="22"/><rect class="ly" x="428" y="58" width="112" height="28" rx="14"/>
+     <line class="lnr" x1="450" y1="30" x2="518" y2="92" stroke-width="5"/><line class="lnr" x1="518" y1="30" x2="450" y2="92" stroke-width="5"/>
+     <text x="484" y="120" text-anchor="middle" class="lr">Internet y nube: no se usan</text>
+     <path class="dash" d="M195 150L420 82M765 150L548 82"/>
+     <rect class="bx" x="30" y="150" width="330" height="230" rx="18"/>
+     <text x="54" y="186" class="t">Samsung S25 Ultra</text>
+     <rect class="ly" x="54" y="202" width="282" height="46" rx="8"/><text x="72" y="230">Bloqueo: huella o PIN</text>
+     <rect class="ly" x="54" y="258" width="282" height="46" rx="8"/><text x="72" y="286">Clave en el Android Keystore</text>
+     <rect class="ly r" x="54" y="314" width="282" height="46" rx="8"/><text x="72" y="342">Base de datos cifrada (AES-256)</text>
+     <rect class="bx" x="600" y="150" width="330" height="230" rx="18"/>
+     <text x="624" y="186" class="t">PC con Windows</text>
+     <rect class="ly" x="624" y="202" width="282" height="46" rx="8"/><text x="642" y="230">Bloqueo: solo PIN (6+ dígitos)</text>
+     <rect class="ly" x="624" y="258" width="282" height="46" rx="8"/><text x="642" y="286">Clave: DPAPI + tu PIN (Argon2id)</text>
+     <rect class="ly r" x="624" y="314" width="282" height="46" rx="8"/><text x="642" y="342">Base de datos cifrada (AES-256)</text>
+     <line class="ln" x1="366" y1="282" x2="594" y2="282" marker-start="url(#m1)" marker-end="url(#m1)"/>
+     <text x="480" y="266" text-anchor="middle" class="t">Wi-Fi de casa</text>
+     <text x="480" y="308" text-anchor="middle" class="m">cifrado de punta a punta</text>
+     <text x="480" y="328" text-anchor="middle" class="m">solo dispositivos emparejados</text>
+    </svg>
+   </div>
+   <figcaption>En la PC la clave de la base además va cifrada con tu PIN, así que sin el PIN no se abre aunque alguien copie los archivos. La app no tiene publicidad, analíticas ni rastreadores.</figcaption>
+  </figure>
+  <div class="sec">
+   <div><b>Se bloquea sola</b><span>A los 5 minutos sin uso (lo cambias), al minimizarla y al bloquear Windows.</span></div>
+   <div><b>Espera creciente</b><span>Tras varios PIN fallidos: 30 s, 1 min, 5 min…</span></div>
+   <div><b>Código de recuperación</b><span>Se muestra una sola vez al configurar. Guárdalo en papel: si olvidas el PIN, es la única llave.</span></div>
+   <div><b>Avisos discretos</b><span>En la pantalla de bloqueo y en la PC, solo cantidades («3 para hoy»), nunca nombres ni montos.</span></div>
+   <div><b>Pantallas protegidas</b><span>En el S25 no se pueden capturar las pantallas de dinero, y Remi se oculta en «recientes».</span></div>
+   <div><b>Respaldo cifrado</b><span>Con tu contraseña (Argon2id + AES-256-GCM), en un archivo que guardas donde quieras.</span></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="wifi">
+ <div class="wrap">
+  <div class="sh"><h2>El celular y la PC se sincronizan solo en tu Wi-Fi</h2><p class="mut">Sin cuentas ni nube. Lo que anotas en el S25 aparece en la PC la próxima vez que estén en casa, y al revés.</p></div>
+  <div class="steps">
+   <div><span class="dot"><i class="ico" data-ic="qr"></i></span><h3>Emparejar una vez</h3><p>La PC muestra un código QR y el S25 lo escanea. Intercambian claves (X25519) y desde ahí solo se aceptan entre ellos.</p></div>
+   <div><span class="dot"><i class="ico" data-ic="wifi"></i></span><h3>Encontrarse solos</h3><p>En el mismo Wi-Fi se ubican por mDNS, sin escribir direcciones IP. El celular solo lo intenta en la red que guardaste como «casa».</p></div>
+   <div><span class="dot"><i class="ico" data-ic="merge"></i></span><h3>Juntar cambios</h3><p>Cada cambio lleva su hora y su dispositivo. Si editas lo mismo en los dos, gana lo más reciente, campo por campo. Lo borrado queda marcado para que no reaparezca.</p></div>
+   <div><span class="dot"><i class="ico" data-ic="lent"></i></span><h3>Cuándo</h3><p>Al abrir la app, cada 15 minutos si están en el mismo Wi-Fi, y con «Sincronizar ahora». El Firewall de Windows solo lo permite en redes privadas. Puedes desemparejar cuando quieras.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="medianoche">
+ <div class="wrap">
+  <div class="sh"><h2>A las 00:00, el resumen del día en tu PC</h2><p class="mut">La hora se cambia en Ajustes. El celular puede darte otro resumen por la mañana.</p></div>
+  <div class="mn">
+   <ul>
+    <li><b>Vive junto al reloj</b><span>Remi arranca con Windows y queda en la bandeja del sistema. A las 00:00 lanza la notificación del resumen.</span></li>
+    <li><b>Aunque la PC estuviera apagada</b><span>Una tarea del Programador de tareas de Windows también lo lanza a las 00:00, con «ejecutar en cuanto sea posible si se perdió». Si la PC estaba apagada, el resumen aparece al encenderla.</span></li>
+    <li><b>Discreto y protegido</b><span>Muestra solo cantidades («3 para hoy · 2 vencidos»). Al tocar Abrir, Remi te pide tu PIN.</span></li>
+   </ul>
+   <div class="toastbox">
+    <b>Pruébalo en la maqueta</b>
+    <p class="mut" style="margin-top:6px">Aparece en la esquina de la ventana, igual que una notificación de Windows. «Abrir» te lleva a la pantalla del PIN.</p>
+    <button class="btn r trymid">Ver el aviso de las 00:00</button>
+   </div>
+  </div>
+ </div>
+</section>
+
+<div class="photo" data-art="lamp"><blockquote>«La noche es más oscura justo antes del amanecer.»<cite>Thomas Fuller</cite></blockquote></div>
+
+<section class="band" id="tecnologia">
+ <div class="wrap">
+  <div class="sh"><h2>Flutter: un solo código para el S25 y la PC, todo gratis</h2><p class="mut">Elegido por ti entre Flutter y Python. Se construye una vez y funciona igual en Android y en Windows.</p></div>
+  <div class="tech">
+   <div>
+    <h3>Por qué Flutter</h3>
+    <ul>
+     <li>Un solo código para el S25 y la PC, con el mismo aspecto en los dos.</li>
+     <li>Tiene piezas mantenidas para lo que más importa: alarmas exactas que suenan con la app cerrada y después de reiniciar, el Android Keystore, la huella, las notificaciones de Windows y la bandeja del sistema.</li>
+     <li><b>¿Y Python?</b> Sería ideal solo para la PC, pero en Android le faltan esas piezas: habría que escribir partes en Java o Kotlin, y el APK pesaría más.</li>
+    </ul>
+   </div>
+   <div class="pk">
+    <h3 style="margin-bottom:8px">Paquetes candidatos</h3>
+    <div><b>Datos</b><span><code>drift</code><code>sqlcipher_flutter_libs</code></span></div>
+    <div><b>Claves</b><span><code>flutter_secure_storage</code></span></div>
+    <div><b>Huella (solo S25)</b><span><code>local_auth</code></span></div>
+    <div><b>Avisos</b><span><code>flutter_local_notifications</code></span></div>
+    <div><b>PC</b><span><code>tray_manager</code><code>window_manager</code><code>launch_at_startup</code><code>hotkey_manager</code></span></div>
+    <div><b>Sincronizar</b><span><code>bonsoir</code><code>qr_flutter</code><code>mobile_scanner</code><code>cryptography</code></span></div>
+    <div><b>Pruebas</b><span><code>flutter test</code><code>integration_test</code></span></div>
+    <p class="mut" style="font-size:15px">Los agentes confirman en la Fase 1 que cada paquete funcione en Android y en Windows.</p>
+   </div>
+  </div>
+  <div class="cost">
+   <div><b>Flutter y los paquetes</b><span>Gratis, de código abierto.</span></div>
+   <div><b>Instalar en el S25</b><span>Gratis: un APK instalado directamente, sin Play Store ni el pago de $25.</span></div>
+   <div><b>Instalar en la PC</b><span>Gratis: un instalador de Windows.</span></div>
+   <div><b>Servidores, nube y APIs</b><span>No hay.</span></div>
+   <div><b>Sincronización</b><span>Tu propio Wi-Fi.</span></div>
+   <div><b>Construirla con agentes</b><span>Usa tu plan actual de Claude Code. La app en sí no cuesta nada.</span></div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="datos">
+ <div class="wrap">
+  <div class="sh"><h2>Cinco tipos de datos, guardados cifrados</h2><p class="mut">Esquema simplificado. El dinero va en centavos para no perder decimales, y cada registro guarda lo necesario para sincronizar sin conflictos.</p></div>
+  <div class="code">
+   <div class="codehd"><span>lib/domain/modelo.dart</span><button class="btn" data-copy="cmodel">Copiar</button></div>
+<pre id="cmodel"><code>enum Tipo { fecha, meDeben, debo, factura, tarea, medicina, documento, prestado }
+enum Estado { activo, hecho, archivado }
+
+class Recordatorio {
+  String id;                // uuid
+  Tipo tipo;
+  String titulo;
+  String lista;
+  String? notas;
+  DateTime? vence;          // fecha y hora local
+  String zonaHoraria;       // la del dispositivo al guardarlo
+  String? repite;           // regla RRULE, p. ej. FREQ=MONTHLY;BYMONTHDAY=5
+  List&lt;int&gt; avisosMin;      // minutos antes, p. ej. [4320, 0]
+  Estado estado;
+  String? personaId;
+  int? montoCentavos;       // dinero en centavos, nunca double
+  String? moneda;
+  int cambio;               // reloj lógico híbrido, para sincronizar
+  String dispositivo;       // quién hizo el último cambio
+  bool borrado;             // marca de borrado
+}
+
+class Persona { String id; String nombre; String? telefono; String? notas; }
+
+class Pago {                // saldo de la deuda = monto - suma de pagos
+  String id; String recordatorioId; int montoCentavos; DateTime fecha; String? nota;
+}
+
+class AvisoProgramado {     // antes, vence, insistir o resumen
+  String id; String recordatorioId; DateTime hora; String tipo;
+}
+
+class Dispositivo {         // emparejado por QR
+  String id; String nombre; List&lt;int&gt; clavePublica; DateTime? ultimaSync;
+}</code></pre>
+  </div>
+ </div>
+</section>
+
+<div class="chainband" aria-hidden="true"></div>
+
+<section class="band" id="agentes">
+ <div class="wrap">
+  <div class="sh"><h2>Siete agentes, cada uno en sus propias carpetas</h2><p class="mut">Son subagentes de Claude Code en <code class="f">.claude/agents/</code>. Como cada constructor tiene sus carpetas, trabajan en paralelo sin pisarse.</p></div>
+  <figure class="dia">
+   <div class="scroll">
+    <svg viewBox="0 0 980 345" role="img" aria-label="El líder reparte tareas a cuatro constructores que trabajan en paralelo; su código pasa a qa-tester y luego al reviewer. Si algo falla vuelve al líder como tarea nueva; si se aprueba, el líder une el trabajo y pasa a la siguiente fase.">
+     <defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+     <rect class="rd" x="20" y="130" width="150" height="70" rx="10"/>
+     <text x="95" y="162" text-anchor="middle" class="t w">Líder</text>
+     <text x="95" y="184" text-anchor="middle" class="w" style="font-size:14px">PLAN.md · tareas</text>
+     <path class="ln" marker-end="url(#m2)" d="M170 165L258 35M170 165L258 99M170 165L258 163M170 165L258 227"/>
+     <text x="186" y="124" class="m">tareas</text>
+     <rect class="bx" x="260" y="10" width="270" height="50" rx="8"/><text x="276" y="32" style="font-weight:700">ui-builder</text><text x="276" y="51" class="m">lib/ui · lib/theme</text>
+     <rect class="bx" x="260" y="74" width="270" height="50" rx="8"/><text x="276" y="96" style="font-weight:700">data-engineer</text><text x="276" y="115" class="m">lib/data · lib/domain</text>
+     <rect class="bx" x="260" y="138" width="270" height="50" rx="8"/><text x="276" y="160" style="font-weight:700">notifications-engineer</text><text x="276" y="179" class="m">lib/notify · windows</text>
+     <rect class="bx" x="260" y="202" width="270" height="50" rx="8"/><text x="276" y="224" style="font-weight:700">security-sync-engineer</text><text x="276" y="243" class="m">lib/security · lib/sync</text>
+     <path class="ln" marker-end="url(#m2)" d="M530 35L618 158M530 99L618 162M530 163L618 166M530 227L618 172"/>
+     <text x="552" y="118" class="m">código</text>
+     <rect class="bx" x="620" y="130" width="150" height="70" rx="10"/>
+     <text x="695" y="162" text-anchor="middle" style="font-weight:700">qa-tester</text>
+     <text x="695" y="184" text-anchor="middle" class="m">pruebas</text>
+     <path class="ln" marker-end="url(#m2)" d="M770 165H808"/>
+     <text x="789" y="155" text-anchor="middle" class="m">pasa</text>
+     <rect class="bx" x="810" y="130" width="150" height="70" rx="10"/>
+     <text x="885" y="162" text-anchor="middle" style="font-weight:700">reviewer</text>
+     <text x="885" y="184" text-anchor="middle" class="m">solo lectura</text>
+     <path class="lnr" marker-end="url(#m2)" d="M660 200V280H130V203" style="color:var(--redt)"/>
+     <text x="395" y="273" text-anchor="middle" class="lr">si algo falla, vuelve como tarea nueva</text>
+     <path class="ln" marker-end="url(#m2)" d="M885 200V310H60V203"/>
+     <text x="470" y="334" text-anchor="middle" class="m">aprobado: el líder une el trabajo y pasa a la siguiente fase</text>
+    </svg>
+   </div>
+  </figure>
+  <table class="stack" style="margin-top:30px">
+   <thead><tr><th>Agente</th><th>Sus carpetas</th><th>Qué construye</th><th>Termina cuando</th></tr></thead>
+   <tbody>
+    <tr><td>líder (sesión principal)</td><td><code class="f">PLAN.md</code> <code class="f">docs/</code></td><td>Divide cada fase en tareas, las reparte, une el trabajo y mantiene el plan al día</td><td>La lista de la fase está completa</td></tr>
+    <tr><td>ui-builder</td><td><code class="f">lib/ui/</code> <code class="f">lib/theme/</code></td><td>Pantallas de PC y celular, tema estilo Punisher, letra grande y accesibilidad</td><td>Las pantallas coinciden con estos diseños en la PC y en el S25</td></tr>
+    <tr><td>data-engineer</td><td><code class="f">lib/data/</code> <code class="f">lib/domain/</code></td><td>Base cifrada, repeticiones, saldos de deudas y escritura rápida por reglas</td><td>Pasan las pruebas de repeticiones, saldos y 30 frases de ejemplo</td></tr>
+    <tr><td>notifications-engineer</td><td><code class="f">lib/notify/</code> <code class="f">windows/</code></td><td>Alarmas exactas en Android, avisos de Windows, bandeja, resumen de las 00:00 y tarea programada</td><td>Los avisos llegan con la app cerrada, en los dos dispositivos</td></tr>
+    <tr><td>security-sync-engineer</td><td><code class="f">lib/security/</code> <code class="f">lib/sync/</code></td><td>Claves, bloqueo, código de recuperación, emparejamiento por QR y sincronización cifrada</td><td>Pasan las pruebas de cifrado, bloqueo y conflictos de sincronización</td></tr>
+    <tr><td>qa-tester</td><td><code class="f">test/</code> <code class="f">integration_test/</code></td><td>Pruebas automáticas; reporta las fallas al líder</td><td>Todos los flujos pasan</td></tr>
+    <tr><td>reviewer (solo lectura)</td><td>—</td><td>Revisa cada cambio contra el plan, con foco en seguridad</td><td>Sin problemas graves</td></tr>
+   </tbody>
+  </table>
+  <div class="code">
+   <div class="codehd"><span>.claude/agents/security-sync-engineer.md</span><button class="btn" data-copy="cagent">Copiar</button></div>
+<pre id="cagent"><code>---
+name: security-sync-engineer
+description: Construye y mantiene el cifrado, el bloqueo con PIN o huella, el código de recuperación y la sincronización por Wi-Fi de casa de Remi. Úsalo para cualquier tarea en lib/security/ o lib/sync/.
+tools: Read, Edit, Write, Grep, Glob, Bash
+model: opus
+---
+Eres el ingeniero de seguridad y sincronización de Remi, una app Flutter
+para Android (Samsung S25 Ultra) y Windows, para una sola persona.
+
+Lee PLAN.md antes de empezar. Solo edita lib/security/, lib/sync/ y sus
+pruebas en test/security/ y test/sync/. Si necesitas un cambio en otra
+carpeta, pídeselo al líder.
+
+Reglas que no se negocian:
+- La base de datos siempre va cifrada con SQLCipher (AES-256). La clave es
+  aleatoria, de 256 bits. En Android vive en el Keystore; en Windows se
+  protege con DPAPI y además se envuelve con una clave derivada del PIN
+  (Argon2id).
+- En la PC el bloqueo es solo con PIN (6+ dígitos o contraseña). En Android,
+  PIN o huella (local_auth).
+- Tras PIN fallidos, espera creciente: 30 s, 1 min, 5 min, 15 min.
+- El código de recuperación se muestra una sola vez y nunca se guarda en
+  texto plano.
+- La app no usa internet. Solo se sincroniza en la red local, con
+  dispositivos emparejados por QR (X25519), cifrado de punta a punta y
+  descubrimiento por mDNS.
+- Conflictos: gana el cambio más reciente, campo por campo (reloj lógico
+  híbrido + id de dispositivo). Los borrados son marcas, no se eliminan.
+- Nunca escribas en los logs claves, PINs, montos ni nombres.
+- Nada de servicios de pago, cuentas ni nube.
+
+Terminas cuando pasan las pruebas de cifrado, bloqueo, recuperación y
+conflictos (flutter test test/security test/sync), y le dejas al líder un
+resumen de lo que cambiaste y de lo que falta.</code></pre>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="fases">
+ <div class="wrap">
+  <div class="sh"><h2>Cuatro fases; cada una deja algo que ya puedes usar</h2><p class="mut">Sin estimar tiempos: una fase termina cuando pasan sus pruebas.</p></div>
+  <div class="steps">
+   <div><span class="dot"><i class="ico" data-ic="lock"></i></span><h3>Fase 1 · Base segura</h3><p>Proyecto para Android y Windows, base cifrada y bloqueo. Pantalla Hoy; fechas, tareas y facturas con repeticiones. Avisos en el S25 y, en la PC, la bandeja y el resumen de las 00:00.</p></div>
+   <div><span class="dot"><i class="ico" data-ic="money"></i></span><h3>Fase 2 · Dinero</h3><p>Deudas en ambos sentidos, pagos parciales, saldos, mensaje amable, facturas del mes y modo discreto.</p></div>
+   <div><span class="dot"><i class="ico" data-ic="wifi"></i></span><h3>Fase 3 · Sincronizar</h3><p>Emparejamiento por QR, sincronización cifrada por Wi-Fi y respaldo cifrado.</p></div>
+   <div><span class="dot"><i class="ico" data-ic="plus"></i></span><h3>Fase 4 · Comodidad</h3><p>Escritura rápida, atajos de PC, calendario, medicinas, documentos, cosas prestadas, widget del S25 y sugerencias.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="riesgos">
+ <div class="wrap">
+  <div class="sh"><h2>Riesgos que resolvemos desde el principio</h2><p class="mut">El primero es el más importante: si Samsung duerme la app, los avisos no llegan.</p></div>
+  <div class="risk">
+   <div><b>Samsung «duerme» las apps para ahorrar batería</b><span>Al configurar, una pantalla te guía para permitir notificaciones, permitir «Alarmas y recordatorios» y poner Remi en batería «Sin restricciones», fuera de «Aplicaciones en suspensión». Los avisos se vuelven a programar al reiniciar el celular.</span></div>
+   <div><b>La PC está apagada a las 00:00</b><span>La tarea programada muestra el resumen apenas la enciendes.</span></div>
+   <div><b>Olvidas el PIN</b><span>Usas el código de recuperación. Sin él, los datos cifrados no se pueden abrir: eso es justamente lo que los hace seguros.</span></div>
+   <div><b>Editas lo mismo en los dos dispositivos</b><span>Gana el cambio más reciente, campo por campo, y queda registrado.</span></div>
+   <div><b>Demasiados avisos cansan</b><span>Lo menos importante va al resumen, y hay horas de silencio.</span></div>
+   <div><b>Cambio de hora o de país</b><span>Se guarda la hora local con su zona horaria.</span></div>
+  </div>
+ </div>
+</section>
+
+<div class="photo" data-art="wall"><blockquote>«Mientras se aplaza, la vida pasa.»<cite>Séneca</cite></blockquote></div>
+
+<section class="band end">
+ <div class="wrap">
+  <h2>Siguiente paso: crear el proyecto y empezar la Fase 1</h2>
+  <p>Con tu visto bueno, creo el proyecto Flutter con PLAN.md y los 7 archivos de agentes. El líder arranca la Fase 1: base segura, pantalla Hoy, avisos en el S25 y el resumen de las 00:00 en la PC.</p>
+  <p class="small">Datos de ejemplo, solo ilustrativos. Plan del 12 de diciembre de 2026. «Remi» es un nombre provisional.</p>
+ </div>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const P={
+ today:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M11 14h2v2h-2z',
+ cal:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+ in:'M12 3v10M8 9l4 4 4-4M4 17h16v4H4z',
+ out:'M12 13V3M8 7l4-4 4 4M4 17h16v4H4z',
+ bill:'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+ task:'M4 4h16v16H4zM8 12l3 3 5-6',
+ med:'M10 6h4a6 6 0 0 1 0 12h-4a6 6 0 0 1 0-12zM12 6v12',
+ doc:'M3 6h18v12H3zM7 10h4M7 14h6M15 10h3v4h-3z',
+ lent:'M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5',
+ gift:'M3 9h18v4H3zM5 13h14v8H5zM12 9v12M12 9C10 5 6 5 6 7.5S10 9 12 9zM12 9c2-4 6-4 6-1.5S14 9 12 9z',
+ urg:'M12 3 2 20h20zM12 10v4M12 17v.5',
+ done:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12l3 3 5-6',
+ lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
+ wifi:'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5v.5',
+ search:'M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM20 20l-5.5-5.5',
+ plus:'M12 5v14M5 12h14',
+ check:'M5 12l5 5 9-10',
+ x:'M6 6l12 12M18 6 6 18',
+ back:'M15 5l-7 7 7 7',
+ gear:'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1',
+ money:'M3 6h18v12H3zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 9v.5M18 14.5v.5',
+ qr:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18h2v2M18 18h2v2h-2',
+ merge:'M6 4v6a6 6 0 0 0 6 6h6M15 13l3 3-3 3M6 20v-4'
+};
+const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[k]}"/></svg>`;
+for(const e of document.querySelectorAll('i[data-ic]'))e.innerHTML=ic(e.dataset.ic);
+
+/* Imágenes: escenas nocturnas dibujadas aquí mismo (sin fotos de terceros) */
+const rng=s=>()=>(s=s*16807%2147483647)/2147483647;
+const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return[c,c.getContext('2d')]};
+const rr=(x,X,Y,W,H,R)=>{x.beginPath();x.moveTo(X+R,Y);x.arcTo(X+W,Y,X+W,Y+H,R);x.arcTo(X+W,Y+H,X,Y+H,R);x.arcTo(X,Y+H,X,Y,R);x.arcTo(X,Y,X+W,Y,R);x.closePath()};
+function finish(c,x,r,amt,vig){
+ const w=c.width,h=c.height,g=x.createRadialGradient(w/2,h*.45,Math.min(w,h)*.22,w/2,h/2,Math.hypot(w,h)*.6);
+ g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,'+vig+')');x.fillStyle=g;x.fillRect(0,0,w,h);
+ const d=x.getImageData(0,0,w,h),p=d.data;
+ for(let i=0;i<p.length;i+=4){const n=(r()-.5)*amt;p[i]+=n;p[i+1]+=n;p[i+2]+=n}
+ x.putImageData(d,0,0);return c;
+}
+function rain(x,w,h,r,n,a,lw){x.save();x.strokeStyle='rgba(225,225,235,'+a+')';x.lineWidth=lw||1;x.beginPath();for(let i=0;i<n;i++){const X=r()*w*1.1,Y=r()*h,L=10+r()*22;x.moveTo(X,Y);x.lineTo(X-L*.22,Y+L)}x.stroke();x.restore()}
+function sky(x,w,h,r,base,lo,hi,col,win,tower){
+ let X=-20;
+ while(X<w){
+  const bw=40+r()*90,top=base-(lo+r()*(hi-lo));
+  x.fillStyle=col;x.fillRect(X,top,bw,h-top);
+  if(r()<.3)x.fillRect(X+bw*.3,top-12-r()*20,4,32);
+  if(tower&&r()<.3){const tx=X+bw*.25,tw=24+r()*10,ty=top-44;x.fillRect(tx+3,ty+26,3,20);x.fillRect(tx+tw-6,ty+26,3,20);x.beginPath();x.moveTo(tx-3,ty+8);x.lineTo(tx+tw/2,ty-4);x.lineTo(tx+tw+3,ty+8);x.fill();x.fillRect(tx,ty+8,tw,20)}
+  if(win)for(let wy=top+10;wy<h-6;wy+=14)for(let wx=X+6;wx<X+bw-8;wx+=11)if(r()<win){x.fillStyle=r()<.12?'rgba(230,40,50,.8)':'rgba(240,225,200,'+(.2+r()*.5)+')';x.fillRect(wx,wy,5,7)}
+  X+=bw+2+r()*6;
+ }
+}
+const SC={
+ city(){const[c,x]=mk(1400,520),w=1400,h=520,r=rng(7);
+  let g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#060607');g.addColorStop(.55,'#1b0a0c');g.addColorStop(.82,'#4a0d12');g.addColorStop(1,'#120607');x.fillStyle=g;x.fillRect(0,0,w,h);
+  g=x.createRadialGradient(w*.62,h*.8,10,w*.62,h*.8,w*.5);g.addColorStop(0,'rgba(220,30,40,.45)');g.addColorStop(1,'rgba(220,30,40,0)');x.fillStyle=g;x.fillRect(0,0,w,h);
+  sky(x,w,h,r,h*.8,60,210,'#2b2325',0,0);
+  x.fillStyle='rgba(120,20,28,.2)';x.fillRect(0,h*.5,w,h*.5);
+  sky(x,w,h,r,h*.88,80,290,'#151213',.18,1);
+  sky(x,w,h,r,h*1.02,60,200,'#070607',.1,1);
+  rain(x,w,h,r,900,.15);rain(x,w,h,r,140,.3,1.4);
+  return finish(c,x,r,38,.75)},
+ roof(){const[c,x]=mk(1000,500),w=1000,h=500,r=rng(11);
+  let g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#0b0b0d');g.addColorStop(1,'#2b2a2c');x.fillStyle=g;x.fillRect(0,0,w,h);
+  const mx=w*.72,my=h*.3;g=x.createRadialGradient(mx,my,20,mx,my,280);g.addColorStop(0,'rgba(236,232,223,.35)');g.addColorStop(1,'rgba(236,232,223,0)');x.fillStyle=g;x.fillRect(0,0,w,h);
+  x.fillStyle='#e9e4d8';x.beginPath();x.arc(mx,my,54,0,7);x.fill();
+  x.fillStyle='rgba(0,0,0,.16)';for(let i=0;i<7;i++){x.beginPath();x.arc(mx-22+r()*44,my-22+r()*44,4+r()*9,0,7);x.fill()}
+  for(let i=0;i<9;i++){x.fillStyle='rgba(10,10,12,'+(.25+r()*.35)+')';x.beginPath();x.ellipse(r()*w,h*.12+r()*h*.35,120+r()*220,9+r()*16,0,0,7);x.fill()}
+  sky(x,w,h,r,h*.88,40,170,'#1d1c1e',.05,0);
+  x.fillStyle='#050505';x.fillRect(0,h*.84,w,h*.16);
+  const cx=w*.16,top=h*.24,cw=150,ch=120,fl=h*.84;
+  x.beginPath();x.moveTo(cx-8,top+28);x.lineTo(cx+cw/2,top-6);x.lineTo(cx+cw+8,top+28);x.fill();x.fillRect(cx,top+26,cw,ch);
+  x.strokeStyle='#050505';x.lineWidth=7;x.beginPath();for(const[a,b]of[[10,-12],[cw*.35,-3],[cw*.65,3],[cw-10,12]]){x.moveTo(cx+a,top+26+ch);x.lineTo(cx+a+b,fl)}x.stroke();
+  x.lineWidth=3;x.beginPath();x.moveTo(cx+8,top+ch+40);x.lineTo(cx+cw-8,fl-6);x.moveTo(cx+cw-8,top+ch+40);x.lineTo(cx+8,fl-6);x.stroke();
+  x.fillStyle='rgba(236,232,223,.13)';x.fillRect(cx+cw-10,top+26,10,ch);x.fillRect(cx-4,top+44,cw+8,4);x.fillRect(cx-4,top+104,cw+8,4);
+  x.fillStyle='#050505';x.fillRect(w*.56,h*.7,60,h*.3);x.fillRect(w*.54,h*.68,84,14);
+  x.strokeStyle='#080808';x.lineWidth=3;for(let i=0;i<5;i++){const bx=w*.42+r()*w*.42,by=h*.1+r()*h*.25,s=8+r()*8;x.beginPath();x.moveTo(bx-s,by-s*.3);x.quadraticCurveTo(bx-s*.4,by-s*.7,bx,by);x.quadraticCurveTo(bx+s*.4,by-s*.7,bx+s,by-s*.3);x.stroke()}
+  return finish(c,x,r,40,.7)},
+ chains(){const[c,x]=mk(900,600),w=900,h=600,r=rng(5);
+  let g=x.createLinearGradient(0,0,w,h);g.addColorStop(0,'#1c1c1e');g.addColorStop(1,'#060606');x.fillStyle=g;x.fillRect(0,0,w,h);
+  g=x.createRadialGradient(w*.82,h*.15,10,w*.82,h*.15,w*.6);g.addColorStop(0,'rgba(208,16,30,.4)');g.addColorStop(1,'rgba(208,16,30,0)');x.fillStyle=g;x.fillRect(0,0,w,h);
+  const link=(cx,cy,a,face,lit)=>{x.save();x.translate(cx,cy);x.rotate(a);x.shadowColor='rgba(0,0,0,.85)';x.shadowBlur=18;x.shadowOffsetY=10;
+   const L=112,T=face?60:22,gr=x.createLinearGradient(0,-T/2,0,T/2);gr.addColorStop(0,lit);gr.addColorStop(.45,'#5d5c5a');gr.addColorStop(1,'#161616');
+   x.strokeStyle=gr;x.lineWidth=face?17:15;rr(x,-L/2,-T/2,L,T,T/2);x.stroke();
+   x.shadowColor='transparent';x.strokeStyle='rgba(255,255,255,.3)';x.lineWidth=3;rr(x,-L/2+3,-T/2+2,L-6,T-4,Math.max(2,T/2-2));x.stroke();x.restore()};
+  const run=(x0,y0,a,n,lit)=>{for(let k=0;k<n;k++)link(x0+k*82*Math.cos(a),y0+k*82*Math.sin(a),a,k%2===0,lit)};
+  run(-70,h*.72,-.18,13,'#9b9893');run(-60,60,.42,14,'#efece6');
+  return finish(c,x,r,44,.6)},
+ blinds(){const[c,x]=mk(900,600),w=900,h=600,r=rng(3);
+  x.fillStyle='#0b0b0c';x.fillRect(0,0,w,h);
+  x.save();x.translate(w*.22,-40);x.transform(1,.32,-.3,1,0,0);
+  for(let i=0;i<12;i++){const g=x.createLinearGradient(0,0,w*.75,0);g.addColorStop(0,'rgba(236,220,205,0)');g.addColorStop(.3,'rgba(236,215,200,.5)');g.addColorStop(1,'rgba(210,40,45,.2)');x.fillStyle=g;x.fillRect(0,40+i*44,w*.75,24)}
+  x.fillStyle='#0b0b0c';x.fillRect(w*.36,0,16,h+80);x.restore();
+  x.fillStyle='#040404';x.fillRect(w*.13,h*.12,10,h);x.fillRect(w*.13-40,h*.95,90,12);
+  x.beginPath();x.ellipse(w*.13+5,h*.17,46,9,0,0,7);x.fill();rr(x,w*.13-24,h*.08,58,32,12);x.fill();
+  x.beginPath();x.moveTo(w*.13-30,h*.24);x.lineTo(w*.13+40,h*.24);x.lineTo(w*.13+66,h*.8);x.lineTo(w*.13-56,h*.8);x.closePath();x.fill();
+  for(let i=0;i<500;i++){x.fillStyle='rgba(255,240,225,'+r()*.35+')';x.fillRect(w*.3+r()*w*.6,r()*h,1.5,1.5)}
+  return finish(c,x,r,46,.7)},
+ wall(){const[c,x]=mk(800,800),w=800,h=800,r=rng(13);
+  x.fillStyle='#121212';x.fillRect(0,0,w,h);
+  for(let row=0,y=0;y<h;row++,y+=34)for(let X=row%2?-40:0;X<w;X+=82){const v=34+r()*22|0;x.fillStyle='rgb('+v+','+(v-3)+','+(v-4)+')';x.fillRect(X+2,y+2,78,30)}
+  let g=x.createRadialGradient(w*.3,h*.1,50,w*.3,h*.1,w);g.addColorStop(0,'rgba(255,240,220,.16)');g.addColorStop(1,'rgba(0,0,0,.55)');x.fillStyle=g;x.fillRect(0,0,w,h);
+  const sk=new Path2D(document.querySelector('#skull path').getAttribute('d'));
+  x.save();x.translate(w/2-190,h*.1);x.scale(3.8,3.8);
+  for(let i=0;i<5;i++){x.save();x.translate((r()-.5)*1.8,(r()-.5)*1.8);x.fillStyle='rgba(200,14,28,.3)';x.fill(sk,'evenodd');x.restore()}
+  x.fillStyle='rgba(208,16,30,.86)';x.fill(sk,'evenodd');x.restore();
+  x.strokeStyle=x.fillStyle='rgba(190,14,26,.82)';x.lineCap='round';
+  for(let i=0;i<14;i++){const dx=w/2-140+r()*280,dy=h*.52+r()*h*.12,L=30+r()*150;x.lineWidth=2+r()*4;x.beginPath();x.moveTo(dx,dy);x.lineTo(dx,dy+L);x.stroke();x.beginPath();x.arc(dx,dy+L,x.lineWidth*.9,0,7);x.fill()}
+  for(let i=0;i<1600;i++){const a=r()*6.283,d=150+r()*140;x.fillStyle='rgba(208,16,30,'+r()*.25+')';x.fillRect(w/2+Math.cos(a)*d,h*.38+Math.sin(a)*d*1.1,1.5,1.5)}
+  return finish(c,x,r,50,.7)},
+ lamp(){const[c,x]=mk(700,900),w=700,h=900,r=rng(17);
+  let g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#050506');g.addColorStop(1,'#1a1819');x.fillStyle=g;x.fillRect(0,0,w,h);
+  sky(x,w,h,r,h*.72,120,380,'#121112',.05,0);
+  g=x.createLinearGradient(0,h*.45,0,h);g.addColorStop(0,'rgba(180,175,170,0)');g.addColorStop(1,'rgba(150,145,140,.18)');x.fillStyle=g;x.fillRect(0,0,w,h);
+  const px=w*.68,ly=h*.2,hx=px-70,hy=ly-14,fy=h*.92;
+  x.fillStyle=x.strokeStyle='#050505';x.fillRect(px-6,ly,12,h);x.fillRect(px-14,h*.88,28,h);
+  x.lineWidth=10;x.beginPath();x.moveTo(px,ly+10);x.quadraticCurveTo(px,ly-30,px-70,ly-26);x.stroke();
+  x.beginPath();x.moveTo(px-100,ly-16);x.lineTo(px-40,ly-16);x.lineTo(px-55,ly-34);x.lineTo(px-85,ly-34);x.fill();
+  g=x.createRadialGradient(hx,hy,4,hx,hy,190);g.addColorStop(0,'rgba(255,236,205,.95)');g.addColorStop(.15,'rgba(255,225,190,.35)');g.addColorStop(1,'rgba(255,225,190,0)');x.fillStyle=g;x.fillRect(0,0,w,h);
+  x.save();x.beginPath();x.moveTo(hx-14,hy);x.lineTo(hx+14,hy);x.lineTo(hx+220,fy);x.lineTo(hx-240,fy);x.closePath();
+  g=x.createLinearGradient(0,hy,0,fy);g.addColorStop(0,'rgba(255,230,200,.3)');g.addColorStop(1,'rgba(255,230,200,.04)');x.fillStyle=g;x.fill();x.clip();rain(x,w,h,r,500,.35,1.2);x.restore();
+  rain(x,w,h,r,500,.08);
+  g=x.createRadialGradient(hx,fy+6,10,hx,fy+6,260);g.addColorStop(0,'rgba(255,230,200,.25)');g.addColorStop(1,'rgba(255,230,200,0)');x.fillStyle=g;x.beginPath();x.ellipse(hx,fy+6,260,26,0,0,7);x.fill();
+  const fx=w*.3;x.fillStyle='#040404';
+  x.beginPath();x.arc(fx,fy-238,17,0,7);x.fill();
+  x.beginPath();x.moveTo(fx-12,fy-224);x.lineTo(fx+12,fy-224);x.lineTo(fx+32,fy-214);x.lineTo(fx+46,fy-70);x.lineTo(fx-48,fy-70);x.lineTo(fx-32,fy-214);x.closePath();x.fill();
+  x.fillRect(fx-22,fy-75,14,75);x.fillRect(fx+6,fy-75,14,75);
+  x.fillStyle='rgba(0,0,0,.6)';x.beginPath();x.ellipse(fx-40,fy+4,70,8,0,0,7);x.fill();
+  return finish(c,x,r,40,.75)},
+ alley(){const[c,x]=mk(700,900),w=700,h=900,r=rng(23);
+  x.fillStyle='#0e0d0e';x.fillRect(0,0,w,h);
+  x.fillStyle='rgba(255,255,255,.03)';for(let y=0;y<h;y+=12)x.fillRect(0,y,w,1);
+  for(let fl=0;fl<5;fl++){const y=50+fl*170;for(const wx of[90,330,520]){x.fillStyle=r()<.35?'rgba(240,220,190,.45)':'#060606';x.fillRect(wx,y,90,120);x.fillStyle='rgba(0,0,0,.6)';x.fillRect(wx+42,y,6,120);x.fillRect(wx,y+56,90,6)}}
+  let g=x.createRadialGradient(w*.96,h*.35,10,w*.96,h*.35,380);g.addColorStop(0,'rgba(230,20,35,.55)');g.addColorStop(1,'rgba(230,20,35,0)');x.fillStyle=g;x.fillRect(0,0,w,h);
+  x.fillStyle='#ff3040';x.fillRect(w-46,h*.22,14,h*.26);
+  x.fillStyle=x.strokeStyle='#020202';
+  for(let fl=0;fl<5;fl++){const y=190+fl*170;x.fillRect(60,y,420,8);x.lineWidth=3;x.beginPath();x.moveTo(60,y-50);x.lineTo(480,y-50);for(let px=60;px<=480;px+=20){x.moveTo(px,y-50);x.lineTo(px,y)}x.stroke();
+   if(fl<4){const a=fl%2?[80,y+8,300,y+170]:[460,y+8,240,y+170];x.lineWidth=6;x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(a[2],a[3]);x.stroke();x.lineWidth=2;x.beginPath();for(let s=0;s<12;s++){const t=s/12,sx=a[0]+(a[2]-a[0])*t,sy=a[1]+(a[3]-a[1])*t;x.moveTo(sx-14,sy);x.lineTo(sx+14,sy)}x.stroke()}}
+  rain(x,w,h,r,700,.14);
+  return finish(c,x,r,44,.7)}
+};
+const artCss=document.createElement('style');document.head.appendChild(artCss);
+const addVar=(n,u)=>{try{artCss.sheet.insertRule(':root{--'+n+':url('+u+')}',artCss.sheet.cssRules.length)}catch(_){}};
+try{const[c,x]=mk(140,140),r=rng(99),d=x.createImageData(140,140),p=d.data;for(let i=0;i<p.length;i+=4){const v=r()<.5?0:255;p[i]=p[i+1]=p[i+2]=v;p[i+3]=r()*20}x.putImageData(d,0,0);addVar('grain',c.toDataURL('image/png'))}catch(_){}
+const ORDER=['city','wall','chains','alley','lamp','roof','blinds'];
+let ak=0;
+const nextArt=()=>{const n=ORDER[ak];try{addVar(n,SC[n]().toDataURL('image/jpeg',.82))}catch(_){}if(++ak<ORDER.length)setTimeout(nextArt,16)};
+setTimeout(nextArt,30);
+
+/* Logotipo gastado, como en una portada vieja */
+function logo(){
+ const cv=$('#logo');if(!cv||!cv.getContext)return;
+ const f='400 170px "Bebas Neue", Impact, sans-serif';let x=cv.getContext('2d');x.font=f;
+ const tw=Math.ceil(x.measureText('REMI').width)+26;cv.width=tw;cv.height=150;x=cv.getContext('2d');x.font=f;
+ x.fillStyle='rgba(208,16,30,.85)';x.fillText('REMI',15,141);x.fillStyle='#ece8df';x.fillText('REMI',8,138);
+ const r=rng(41);x.globalCompositeOperation='destination-out';
+ for(let i=0;i<900;i++){x.beginPath();x.arc(r()*tw,r()*150,r()*2.6,0,7);x.fill()}
+ x.lineWidth=1.2;for(let i=0;i<40;i++){const X=r()*tw,Y=r()*150;x.beginPath();x.moveTo(X,Y);x.lineTo(X+(r()-.5)*90,Y+(r()-.5)*24);x.stroke()}
+ for(let i=0;i<4;i++)x.fillRect(0,20+r()*110,tw,1+r()*3);
+ x.globalCompositeOperation='source-over';
+}
+try{(document.fonts&&document.fonts.load?document.fonts.load('400 170px "Bebas Neue"'):Promise.resolve()).then(logo,logo)}catch(_){logo()}
+
+/* Portada y cita de cada vista, solo decorativas */
+const VA={hoy:'city',prog:'roof',deu:'chains',pag:'blinds',urg:'wall',hec:'lamp'};
+const LA={Personal:'lamp',Dinero:'chains',Casa:'alley',Salud:'blinds',Documentos:'roof'};
+const TA={date:'lamp',in:'chains',out:'chains',bill:'city',task:'blinds',med:'blinds',doc:'roof',lent:'alley'};
+const VQ={hoy:['No es que tengamos poco tiempo, sino que perdemos mucho.','Séneca'],prog:['Ninguna gran cosa se hace de repente.','Epicteto'],deu:['Las cuentas claras conservan la amistad.','refrán'],pag:['El que paga lo que debe, sabe lo que tiene.','refrán'],urg:['Lo que se interpone en el camino se convierte en el camino.','Marco Aurelio'],hec:['Bien hecho es mejor que bien dicho.','Benjamin Franklin']};
+const LQ=['Un lugar para cada cosa, y cada cosa en su lugar.','refrán'];
+
+const T0=new Date(2026,11,12);
+const DAY=864e5;
+const DN=['dom','lun','mar','mié','jue','vie','sáb'];
+const DL=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const MN=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const WD=['domingo','lunes','martes','miercoles','jueves','viernes','sabado'];
+const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const iso=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
+const add=n=>iso(new Date(T0.getFullYear(),T0.getMonth(),T0.getDate()+n));
+const df=s=>Math.round((pd(s)-T0)/DAY);
+const fmt=s=>{const x=pd(s);return DN[x.getDay()]+' '+x.getDate()+' '+MN[x.getMonth()]};
+const fmtL=s=>{const x=pd(s);return DL[x.getDay()]+' '+x.getDate()+' de '+MES[x.getMonth()]};
+const rel=s=>{if(!s)return'sin fecha';const n=df(s);if(n===0)return'hoy';if(n===-1)return'ayer';if(n<0)return'hace '+(-n)+' días';if(n===1)return'mañana';if(n<14)return fmt(s);return'en '+n+' días'};
+const money=n=>'$'+(Math.round(n*100)/100).toLocaleString('es');
+
+const T={date:['Fecha','gift'],in:['Deuda · te deben','in'],out:['Deuda · debes','out'],bill:['Factura','bill'],task:['Tarea','task'],med:['Medicina','med'],doc:['Documento','doc'],lent:['Cosa prestada','lent']};
+const AL={date:'3 días antes a las 9:00 · el día a las 8:00',in:'El día del vencimiento · luego cada 3 días',out:'2 días antes · el día',bill:'3 días antes · el día',task:'A la hora elegida',med:'En cada toma',doc:'30 días antes · 7 días antes',lent:'A las 2 semanas · luego cada semana'};
+const LISTS=[['Personal','#ece8df'],['Dinero','#d0101e'],['Casa','#7d8087'],['Salud','#b8b2a6'],['Documentos','#55585f']];
+
+let items=[
+ {id:'tel',t:'bill',ti:'Factura de teléfono',l:'Dinero',dt:'2026-12-11',a:25,rp:'Cada mes, el día 11',al:AL.bill,u:1},
+ {id:'carla',t:'in',ti:'Carla te debe',p:'Carla',l:'Dinero',dt:'2026-12-10',a:300,pd:100,h:[['1 nov','Préstamo',300],['25 nov','Pagó',-100]],al:'El día del vencimiento · luego cada 3 días a las 9:00',u:1},
+ {id:'mama',t:'date',ti:'Cumpleaños de mamá',l:'Personal',dt:'2026-12-12',tm:'08:00',rp:'Cada año',al:AL.date,n:'El regalo ya está comprado.'},
+ {id:'pild',t:'med',ti:'Pastillas',l:'Salud',dt:'2026-12-12',tm:'08:00 · 20:00',rp:'Cada día',al:AL.med},
+ {id:'dent',t:'task',ti:'Llamar al dentista',l:'Salud',dt:'2026-12-12',tm:'10:30',al:AL.task},
+ {id:'talad',t:'lent',ti:'Taladro prestado a Luis',p:'Luis',l:'Personal',dt:'2026-12-14',al:AL.lent,n:'Se lo presté el 30 de noviembre.'},
+ {id:'alq',t:'bill',ti:'Alquiler',l:'Casa',dt:'2026-12-15',a:300,rp:'Cada mes, el día 15',al:AL.bill,u:1},
+ {id:'juan',t:'in',ti:'Juan te debe',p:'Juan',l:'Dinero',dt:'2026-12-18',a:150,pd:0,h:[['20 nov','Préstamo',150]],al:'El día del vencimiento · luego cada 3 días a las 9:00'},
+ {id:'luz',t:'bill',ti:'Luz',l:'Casa',dt:'2026-12-19',a:40,rp:'Cada mes, el día 19',al:AL.bill},
+ {id:'marcos',t:'out',ti:'Pagarle a Marcos',p:'Marcos',l:'Dinero',dt:'2026-12-21',a:120,pd:0,h:[['2 dic','Me prestó',120]],al:AL.out},
+ {id:'net',t:'bill',ti:'Internet',l:'Casa',dt:'2026-12-28',a:30,rp:'Cada mes, el día 28',al:AL.bill},
+ {id:'seguro',t:'doc',ti:'Vence el seguro del auto',l:'Documentos',dt:'2027-01-05',al:AL.doc},
+ {id:'pasap',t:'doc',ti:'Renovar pasaporte',l:'Documentos',dt:'2027-01-11',al:AL.doc},
+ {id:'pedro',t:'in',ti:'Pedro te debe',p:'Pedro',l:'Dinero',dt:null,a:100,pd:0,h:[['15 oct','Préstamo',100]],al:'Sin fecha: aparece en la revisión del domingo'},
+ {id:'gas',t:'bill',ti:'Gas',l:'Casa',dt:'2026-12-05',a:18,rp:'Cada mes, el día 5',done:1},
+ {id:'agua',t:'bill',ti:'Agua',l:'Casa',dt:'2026-12-08',a:22,rp:'Cada mes, el día 8',done:1},
+ {id:'regalo',t:'task',ti:'Comprar el regalo de mamá',l:'Personal',dt:'2026-12-09',done:1}
+];
+
+const op=i=>!i.done;
+const isDebt=i=>i.t==='in'||i.t==='out';
+const bal=i=>(i.a||0)-(i.pd||0);
+const late=i=>op(i)&&!!i.dt&&df(i.dt)<0;
+const sum=t=>items.filter(i=>op(i)&&i.t===t).reduce((s,i)=>s+bal(i),0);
+const sortD=a=>a.slice().sort((x,y)=>(x.dt?df(x.dt):1e4)-(y.dt?df(y.dt):1e4));
+const dated=i=>op(i)&&!!i.dt;
+const V={
+ hoy:{n:'Hoy',ic:'today',sub:()=>fmtL(iso(T0)),g:()=>[['Vencidos',items.filter(late),1],['Hoy',items.filter(i=>dated(i)&&df(i.dt)===0)],['Próximos 30 días',items.filter(i=>dated(i)&&df(i.dt)>0&&df(i.dt)<=30)]],c:()=>items.filter(i=>dated(i)&&df(i.dt)===0).length},
+ prog:{n:'Programados',ic:'cal',sub:()=>'todo lo que tiene fecha',g:()=>{const o=items.filter(dated);return[['Vencidos',o.filter(late),1],['Este fin de semana',o.filter(i=>df(i.dt)>=0&&df(i.dt)<=1)],['Próxima semana',o.filter(i=>df(i.dt)>=2&&df(i.dt)<=8)],['Más adelante',o.filter(i=>df(i.dt)>8)]]},c:()=>items.filter(dated).length},
+ deu:{n:'Deudas',ic:'in',sub:()=>'a tu favor '+money(sum('in'))+' · debes '+money(sum('out')),g:()=>[['Me deben',items.filter(i=>op(i)&&i.t==='in')],['Debo',items.filter(i=>op(i)&&i.t==='out')]],c:()=>money(sum('in'))},
+ pag:{n:'Pagos',ic:'bill',sub:()=>'facturas y suscripciones',g:()=>[['Pendientes',items.filter(i=>op(i)&&i.t==='bill')],['Pagados',items.filter(i=>i.done&&i.t==='bill')]],c:()=>items.filter(i=>op(i)&&i.t==='bill').length},
+ urg:{n:'Urgentes',ic:'urg',sub:()=>'vencidos y marcados como urgentes',g:()=>[['Urgentes',items.filter(i=>op(i)&&(i.u||late(i)))]],c:()=>items.filter(i=>op(i)&&(i.u||late(i))).length},
+ hec:{n:'Hechos',ic:'done',sub:()=>'completados',g:()=>[['Hechos',items.filter(i=>i.done)]],c:()=>items.filter(i=>i.done).length}
+};
+
+let view='hoy',sel='carla',undo=null,pend=null,pin='';
+const tilesEl=$('#tiles'),listsEl=$('#lists'),rowsEl=$('#rows'),detEl=$('#det'),qp=$('#qp'),lockEl=$('#lock'),mid=$('#mid'),tst=$('#tst');
+
+const vdef=()=>{if(view.startsWith('l:')){const n=view.slice(2);return{n,sub:()=>'lista',g:()=>[['Pendientes',items.filter(i=>op(i)&&i.l===n)],['Hechos',items.filter(i=>i.done&&i.l===n)]]}}return V[view]};
+
+function side(){
+ tilesEl.innerHTML=Object.entries(V).map(([k,v])=>`<button class="tile${view===k?' on':''}" data-v="${k}" aria-pressed="${view===k}">${ic(v.ic)}<span class="n">${esc(v.c())}</span><span class="k">${v.n}</span></button>`).join('');
+ listsEl.innerHTML=LISTS.map(([n,c])=>`<button class="li${view==='l:'+n?' on':''}" data-v="l:${n}" aria-pressed="${view==='l:'+n}"><i style="background:${c}"></i><span>${n}</span><em>${items.filter(i=>op(i)&&i.l===n).length}</em></button>`).join('');
+}
+function row(i){
+ const o=op(i),n=i.dt?df(i.dt):null,lt=late(i);
+ const due=o&&n===0&&i.tm?i.tm:rel(i.dt);
+ const am=i.a?money(isDebt(i)?bal(i):i.a):'';
+ return `<div class="row${sel===i.id?' on':''}${o?'':' dn'}" data-id="${esc(i.id)}" tabindex="0"><button class="ck" data-ck="${esc(i.id)}" aria-label="${o?'Marcar como hecho':'Volver a pendiente'}: ${esc(i.ti)}">${o?'':ic('check')}</button><span class="ti">${ic(T[i.t][1])}<b>${esc(i.ti)}</b>${am?`<em>${am}</em>`:''}</span><span class="du${lt?' late':''}">${esc(due)}</span></div>`;
+}
+function list(){
+ const v=vdef();$('#vt').textContent=v.n;$('#vs').textContent=v.sub();
+ const isL=view.startsWith('l:'),q=isL?LQ:VQ[view];
+ $('#cov').dataset.art=isL?(LA[view.slice(2)]||'city'):VA[view];
+ $('#vq').textContent='«'+q[0]+'» — '+q[1];
+ const gs=v.g().filter(g=>g[1].length);
+ rowsEl.innerHTML=gs.length?gs.map(([n,a,l])=>`<div class="grp${l?' late':''}"><span>${n}</span><span>${a.length}</span></div>${sortD(a).map(row).join('')}`).join(''):'<p class="empty">Nada por aquí. Todo al día.</p>';
+}
+function det(){
+ const i=items.find(x=>x.id===sel);
+ if(!i){detEl.innerHTML='<p class="mut">Elige un recordatorio para ver su detalle.</p>';return}
+ const[tn,tk]=T[i.t],lt=late(i);
+ let h=`<div class="dimg" data-art="${TA[i.t]}" aria-hidden="true"></div><div class="dk">${ic(tk)}${tn}</div><h3>${esc(i.ti)}</h3>`;
+ if(isDebt(i)){const pc=i.a?Math.round((i.pd||0)/i.a*100):0;h+=`<div class="big">${money(bal(i))}</div><div class="mut">${i.t==='in'?'te debe':'debes'}, de ${money(i.a)} · ${pc}% pagado</div><div class="bar"><i style="width:${pc}%"></i></div>`}
+ else if(i.a)h+=`<div class="big">${money(i.a)}</div>`;
+ const due=i.dt?fmt(i.dt)+(i.tm?' · '+i.tm:'')+(lt?' · '+rel(i.dt):''):'Sin fecha';
+ h+=`<dl><dt>${lt?'Venció':'Vence'}</dt><dd${lt?' class="late"':''}>${esc(due)}</dd>`+[['Repite',i.rp],['Avisos',i.al],['Persona',i.p],['Lista',i.l],['Notas',i.n]].filter(x=>x[1]).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')+'</dl>';
+ if(i.h&&i.h.length)h+=`<div class="dk">Historial</div><table class="hist">${i.h.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${r[2]<0?'−'+money(-r[2]):money(r[2])}</td></tr>`).join('')}</table>`;
+ const A=i.done?[['undone','Volver a pendiente']]:i.t==='in'?[['pay','Registrar pago'],['msg','Mensaje amable',1]]:i.t==='out'?[['pay','Registrar pago'],['paid','Marcar pagado',1]]:i.t==='bill'?[['paid','Marcar pagado',1],['snz','Posponer']]:i.t==='date'?[['greet','Enviar saludo'],['done','Hecho',1]]:i.t==='lent'?[['done','Me lo devolvió',1],['snz','Posponer']]:i.t==='med'?[['done','Tomada',1],['snz','Posponer 10 min']]:[['done','Hecho',1],['snz','Posponer']];
+ h+=`<div class="acts">${A.map(([k,l,r])=>`<button class="btn${r?' r':''}" data-a="${k}">${l}</button>`).join('')}</div><div class="xtra" id="xtra"></div>`;
+ detEl.innerHTML=h;
+}
+function all(){side();list();det()}
+
+function toast(msg,canUndo){
+ tst.innerHTML=`<span>${esc(msg)}</span>${canUndo?'<button data-undo="1">Deshacer</button>':''}`;
+ tst.classList.add('show');clearTimeout(toast.k);toast.k=setTimeout(()=>tst.classList.remove('show'),5000);
+}
+const snap=()=>{undo={items:JSON.stringify(items),sel,view}};
+tst.addEventListener('click',e=>{if(e.target.closest('[data-undo]')&&undo){items=JSON.parse(undo.items);sel=undo.sel;view=undo.view;undo=null;all();tst.classList.remove('show')}});
+
+function setDone(i,v){
+ snap();i.done=v?1:0;let m=v?'Marcado como hecho':'Vuelve a estar pendiente';
+ if(v&&i.t==='bill'&&i.rp&&i.rp.startsWith('Cada mes')&&i.dt){const x=pd(i.dt),nx=new Date(x.getFullYear(),x.getMonth()+1,x.getDate());const n={...i,id:i.id+'-'+iso(nx),dt:iso(nx),done:0,u:0};if(!items.some(z=>z.id===n.id)){items.push(n);m='Pagado. Ya creé la de '+MES[nx.getMonth()]}}
+ all();toast(m,1);
+}
+const msgFor=i=>`¡Hola ${i.p}! Te escribo para recordarte lo de los ${money(bal(i))}${i.dt?(late(i)?' que vencían el '+fmtL(i.dt):' para el '+fmtL(i.dt)):' pendientes'}. Cuando puedas, avísame. ¡Gracias!`;
+
+document.querySelector('.side').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;view=b.dataset.v;all()});
+rowsEl.addEventListener('click',e=>{
+ const c=e.target.closest('[data-ck]');
+ if(c){const i=items.find(x=>x.id===c.dataset.ck);if(i)setDone(i,!i.done);return}
+ const r=e.target.closest('.row');
+ if(r){sel=r.dataset.id;all();if(matchMedia('(max-width:1100px)').matches)detEl.scrollIntoView({block:'nearest'})}
+});
+rowsEl.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('row')){e.preventDefault();e.target.click()}});
+
+detEl.addEventListener('click',e=>{
+ const b=e.target.closest('button[data-a]');if(!b)return;
+ const i=items.find(x=>x.id===sel);if(!i)return;
+ const a=b.dataset.a,x=$('#xtra');
+ if(a==='done')setDone(i,1);
+ else if(a==='undone')setDone(i,0);
+ else if(a==='paid'){if(isDebt(i)){snap();const r=bal(i);i.h=(i.h||[]).concat([['12 dic',i.t==='in'?'Pagó':'Pagué',-r]]);i.pd=i.a;i.done=1;all();toast('Deuda saldada',1)}else setDone(i,1)}
+ else if(a==='snz'){if(i.t==='med'){toast('Te aviso de nuevo en 10 minutos',0);return}snap();const base=i.dt&&df(i.dt)>0?pd(i.dt):T0;i.dt=iso(new Date(base.getFullYear(),base.getMonth(),base.getDate()+1));all();toast('Pospuesto para el '+fmt(i.dt),1)}
+ else if(a==='pay'){x.innerHTML=`<form class="pay" id="payf"><input id="paya" type="number" inputmode="decimal" min="1" step="any" placeholder="Monto, p. ej. ${Math.min(50,bal(i))}" aria-label="Monto del pago"><button class="btn r" type="submit">Guardar</button></form>`;$('#paya').focus()}
+ else if(a==='msg'||a==='greet'){const t=a==='msg'?msgFor(i):'¡Feliz cumpleaños, mamá! Te quiero mucho. Hoy te llamo.';x.innerHTML=`<div class="msg" id="msgt">${esc(t)}</div><div class="mrow"><button class="btn" data-a="share">WhatsApp</button>${a==='msg'?'<button class="btn" data-a="share">SMS</button>':''}<button class="btn" data-a="copy">Copiar</button></div><p class="mut" id="msgn" style="font-size:14px"></p>`}
+ else if(a==='share'){$('#msgn').textContent='En la app, esto abre '+b.textContent+' con el mensaje listo. Tú decides si lo envías.'}
+ else if(a==='copy'){const t=$('#msgt').textContent,n=$('#msgn'),bad=()=>{n.textContent='No se pudo copiar; selecciona el texto.'};try{navigator.clipboard.writeText(t).then(()=>{n.textContent='Mensaje copiado.'},bad)}catch(_){bad()}}
+});
+detEl.addEventListener('submit',e=>{
+ e.preventDefault();const i=items.find(x=>x.id===sel),v=parseFloat($('#paya').value);
+ if(!i||!(v>0))return;snap();const r=Math.min(v,bal(i));
+ i.pd=(i.pd||0)+r;i.h=(i.h||[]).concat([['12 dic',i.t==='in'?'Pagó':'Pagué',-r]]);if(bal(i)<=0)i.done=1;
+ all();toast('Pago de '+money(r)+' registrado',1);
+});
+
+function parse(raw){
+ const txt=raw.trim();if(!txt)return null;
+ const o=' '+txt.toLowerCase()+' ';
+ let s=o.normalize('NFD').replace(/[̀-ͯ]/g,'');
+ const r={t:'task',p:null,a:null,dt:null,tm:null,rp:null};let m;
+ if((m=s.match(/ a las (\d{1,2})(?::(\d{2}))? ?(am|pm)?(?= )/))){let h=+m[1];if(m[3]==='pm'&&h<12)h+=12;if(m[3]==='am'&&h===12)h=0;if(h<24)r.tm=String(h).padStart(2,'0')+':'+(m[2]||'00');s=s.replace(m[0],' ')}
+ if(/cada mes|mensual|todos los meses/.test(s))r.rp='Cada mes';
+ else if(/cada ano|anual|todos los anos/.test(s))r.rp='Cada año';
+ else if(/cada semana|semanal/.test(s))r.rp='Cada semana';
+ else if(/cada dia|todos los dias|diario/.test(s))r.rp='Cada día';
+ if((m=s.match(/ (?:el dia|el|dia) (\d{1,2})(?: de ([a-z]+))?(?= )/))){
+  const dd=+m[1];let mo=m[2]?MES.indexOf(m[2]==='setiembre'?'septiembre':m[2]):-1,y=T0.getFullYear();
+  if(mo<0){mo=T0.getMonth();if(dd<T0.getDate())mo++}else if(mo<T0.getMonth()||(mo===T0.getMonth()&&dd<T0.getDate()))y++;
+  if(dd>=1&&dd<=31)r.dt=iso(new Date(y,mo,dd));s=s.replace(m[0],' ');
+ }
+ else if(/ pasado manana /.test(s))r.dt=add(2);
+ else if(/ manana /.test(s))r.dt=add(1);
+ else if(/ hoy /.test(s))r.dt=add(0);
+ else if((m=s.match(/ en (\d{1,3}) dias? /))){r.dt=add(+m[1]);s=s.replace(m[0],' ')}
+ else if((m=s.match(/ (lunes|martes|miercoles|jueves|viernes|sabado|domingo) /))){const k=WD.indexOf(m[1]);r.dt=add((k-T0.getDay()+7)%7||7)}
+ if((m=s.match(/\$ ?(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?) ?(?:\$|bs|usd|dolares|pesos|soles|euros)(?= )/)||s.match(/ (\d+(?:[.,]\d{1,2})?)(?= )/)))r.a=parseFloat((m[1]||m[2]).replace(',','.'));
+ const cap=x=>x.charAt(0).toUpperCase()+x.slice(1);
+ if((m=o.match(/ (\p{L}+) me debe/u))){r.t='in';r.p=cap(m[1])}
+ else if((m=o.match(/ le debo(?: [\d$.,]+)? a (\p{L}+)/u)||o.match(/ debo .*? a (\p{L}+)/u))){r.t='out';r.p=cap(m[1])}
+ else if((m=o.match(/ prest[eé] (?:(?:el|la|los|las|mi|mis) )?(.+?) a (\p{L}+)/u))){r.p=cap(m[2]);if(r.a!=null)r.t='in';else{r.t='lent';r.obj=m[1]}}
+ else if(/cumple|aniversario/.test(s)){r.t='date';r.rp=r.rp||'Cada año'}
+ else if(/pastilla|medicina|remedio|vitamina/.test(s))r.t='med';
+ else if(/vence|renovar|pasaporte|carnet|licencia|seguro|garantia/.test(s))r.t='doc';
+ else if(r.a!=null||/pagar|factura|recibo| luz |agua|internet|alquiler|telefono|suscripcion/.test(s))r.t='bill';
+ if(!r.dt&&r.tm)r.dt=add(0);
+ if(r.t==='in')r.ti=r.p+' te debe';
+ else if(r.t==='out')r.ti='Pagarle a '+r.p;
+ else if(r.t==='lent')r.ti=cap(r.obj)+' prestado a '+r.p;
+ else{
+  const k=o.search(/ (?:el|para el|a las|cada|mañana|manana|hoy|pasado|todos los|en \d+|lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)(?= )/);
+  let t=k>0?txt.slice(0,k-1):txt;
+  t=t.trim().replace(/^(recu[eé]rdame|recordar|acu[eé]rdate de|no olvidar)\s+/i,'').replace(/\s*\$?\d+(?:[.,]\d+)?\s*(?:\$|bs|usd|d[oó]lares|pesos|soles|euros)?$/i,'');
+  r.ti=cap(t||txt);
+ }
+ r.l={in:'Dinero',out:'Dinero',bill:'Dinero',med:'Salud',doc:'Documentos'}[r.t]||'Personal';
+ return r;
+}
+$('#qa').addEventListener('submit',e=>{
+ e.preventDefault();const r=parse($('#qai').value);
+ if(!r){$('#qai').focus();return}
+ pend=r;
+ const f=[['Tipo',T[r.t][0]],['Persona',r.p],['Monto',r.a!=null?money(r.a):null],['Fecha',r.dt?fmt(r.dt)+(r.tm?' · '+r.tm:''):null],['Repite',r.rp],['Avisos',AL[r.t]]].filter(x=>x[1]);
+ qp.innerHTML=`<div class="dk" style="margin-top:0">${ic('check')}Así lo entendí, sin internet</div><h4>${esc(r.ti)}</h4><div class="kv">${f.map(([k,v])=>`<span><b>${k}</b>${esc(v)}</span>`).join('')}</div><div class="mrow"><button class="btn r" data-q="save">Guardar</button><button class="btn" data-q="no">Cancelar</button></div>`;
+ qp.hidden=false;
+});
+qp.addEventListener('click',e=>{
+ const b=e.target.closest('[data-q]');if(!b)return;
+ if(b.dataset.q==='save'&&pend){
+  snap();const r=pend,id='n'+Date.now(),debt=r.t==='in'||r.t==='out';
+  items.push({id,t:r.t,ti:r.ti,p:r.p||undefined,l:r.l,dt:r.dt,tm:r.tm||undefined,a:r.a??undefined,pd:debt?0:undefined,rp:r.rp||undefined,al:AL[r.t],h:debt&&r.a?[['12 dic',r.t==='in'?'Préstamo':'Me prestó',r.a]]:undefined});
+  sel=id;view=debt?'deu':r.t==='bill'?'pag':r.dt&&df(r.dt)<=30?'hoy':r.dt?'prog':'l:'+r.l;
+  $('#qai').value='';all();toast('Guardado en '+vdef().n,1);
+ }
+ qp.hidden=true;pend=null;
+});
+$('#fab').addEventListener('click',()=>$('#qai').focus());
+for(const b of document.querySelectorAll('[data-ex]'))b.addEventListener('click',()=>{$('#qai').value=b.dataset.ex;const f=$('#qa');if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true}))});
+
+const dots=()=>{$('#dots').innerHTML=Array.from({length:6},(_,k)=>`<i class="${k<pin.length?'f':''}"></i>`).join('')};
+function lock(){
+ pin='';dots();qp.hidden=true;lockEl.hidden=false;$('.cols').inert=true;$('#qa').inert=true;
+ if(matchMedia('(max-width:1100px)').matches)$('#win').scrollIntoView({block:'start'});
+ lockEl.querySelector('[data-k]').focus({preventScroll:true});
+}
+function key(k){
+ if(lockEl.hidden||pin.length>=6&&k!=='del')return;
+ pin=k==='del'?pin.slice(0,-1):pin+k;dots();
+ if(pin.length===6)setTimeout(()=>{lockEl.hidden=true;pin='';$('.cols').inert=false;$('#qa').inert=false;toast('Desbloqueado',0)},250);
+}
+$('#lockb').addEventListener('click',lock);
+$('#pad').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)key(b.dataset.k)});
+document.addEventListener('keydown',e=>{
+ if(!lockEl.hidden){if(/^[0-9]$/.test(e.key)){key(e.key);e.preventDefault()}else if(e.key==='Backspace'){key('del');e.preventDefault()}}
+ else if(e.key==='Escape'&&!qp.hidden){qp.hidden=true;pend=null}
+});
+
+function showMid(){
+ $('#midc').textContent=items.filter(i=>dated(i)&&df(i.dt)===0).length+' para hoy · '+items.filter(late).length+' vencidos';
+ mid.classList.add('show');clearTimeout(showMid.k);showMid.k=setTimeout(()=>mid.classList.remove('show'),9000);
+}
+for(const b of document.querySelectorAll('.trymid'))b.addEventListener('click',()=>{const w=$('#win'),r=w.getBoundingClientRect();if(r.bottom<80||r.top>innerHeight-80)w.scrollIntoView({block:'center'});showMid()});
+mid.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;mid.classList.remove('show');if(b.dataset.m==='open'){view='hoy';all();lock()}else toast('Te lo recuerdo a las 8:00',0)});
+
+for(const b of document.querySelectorAll('[data-copy]'))b.addEventListener('click',()=>{
+ const t=document.getElementById(b.dataset.copy).textContent,ok=()=>{b.textContent='Copiado';setTimeout(()=>{b.textContent='Copiar'},1500)},bad=()=>{b.textContent='No se pudo'};
+ try{navigator.clipboard.writeText(t).then(ok,bad)}catch(_){bad()}
+});
+
+dots();all();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+import 'package:drift/drift.dart';
+
+// Esquema de la base cifrada de Remi.
+//
+// - Fechas de recordatorios y pagos: texto "AAAA-MM-DDTHH:MM:SS.mmm" en hora
+//   local de pared (ver lib/data/wall_clock.dart) más la zona IANA aparte.
+// - Instantes de sincronización (`updated_at`, etc.): milisegundos UTC.
+// - Montos: centavos (`int`). Enums: su nombre en texto (estable al reordenar).
+// - Nada se borra de verdad: `deleted` marca la lápida para la sincronización.
+
+/// Recordatorios: todos los campos de `Reminder` (lib/domain/models.dart).
+@DataClassName('ReminderRow')
+@TableIndex(name: 'reminders_due', columns: {#due})
+@TableIndex(name: 'reminders_spawned_from', columns: {#spawnedFrom})
+class Reminders extends Table {
+  TextColumn get id => text()();
+
+  /// Nombre de `ReminderType` (fecha, meDeben, debo, factura…).
+  TextColumn get type => text()();
+  TextColumn get title => text()();
+  TextColumn get notes => text().withDefault(const Constant(''))();
+  TextColumn get listName => text().withDefault(const Constant('Personal'))();
+
+  /// Vencimiento en hora local de pared.
+  TextColumn get due => text()();
+
+  /// Zona IANA en la que se creó (p. ej. America/Argentina/Buenos_Aires).
+  TextColumn get timeZone => text().withDefault(const Constant(''))();
+  BoolColumn get allDay => boolean().withDefault(const Constant(false))();
+
+  // RepeatRule
+  TextColumn get repeatFreq => text().withDefault(const Constant('ninguna'))();
+  IntColumn get repeatInterval => integer().withDefault(const Constant(1))();
+
+  /// Días de la semana separados por comas ("1,3,5"); vacío = el día de la fecha.
+  TextColumn get repeatWeekdays => text().withDefault(const Constant(''))();
+  IntColumn get repeatDayOfMonth => integer().nullable()();
+
+  /// Último día posible (hora local de pared), o null.
+  TextColumn get repeatUntil => text().nullable()();
+
+  /// Minutos antes del vencimiento separados por comas. NULL = avisos por
+  /// defecto del tipo; texto vacío = sin avisos.
+  TextColumn get alertOffsets => text().nullable()();
+
+  /// Nombre de `ReminderStatus` (activo, hecho, archivado).
+  TextColumn get status => text().withDefault(const Constant('activo'))();
+
+  // Dinero (fase 2)
+  TextColumn get personId => text().nullable()();
+  IntColumn get amountCents => integer().nullable()();
+  TextColumn get currency => text().withDefault(const Constant('ARS'))();
+
+  // Sincronización (fase 3)
+  /// Último cambio, milisegundos UTC.
+  IntColumn get updatedAt => integer()();
+  TextColumn get originDevice => text().withDefault(const Constant(''))();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+
+  /// Id del recordatorio cuyo "Hecho" creó este (para "Deshacer"). Interno.
+  TextColumn get spawnedFrom => text().nullable()();
+
+  // Posponer (esquema 2)
+  /// Vencimiento original de esta repetición antes de posponerla (hora local
+  /// de pared), o NULL si no se pospuso. La serie sigue desde aquí.
+  TextColumn get anchorDue => text().nullable()();
+
+  /// Si la repetición original era de "todo el día". Solo vale con `anchor_due`.
+  BoolColumn get anchorAllDay => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Personas (fase 2): a quién le debes o quién te debe.
+@DataClassName('PersonRow')
+class People extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get phone => text().withDefault(const Constant(''))();
+  TextColumn get notes => text().withDefault(const Constant(''))();
+  IntColumn get updatedAt => integer()();
+  TextColumn get originDevice => text().withDefault(const Constant(''))();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Pagos parciales de una deuda (fase 2). Saldo = monto − suma de pagos.
+@DataClassName('PaymentRow')
+@TableIndex(name: 'payments_reminder', columns: {#reminderId})
+class Payments extends Table {
+  TextColumn get id => text()();
+
+  /// Sin clave foránea: al sincronizar el pago puede llegar antes que la deuda.
+  TextColumn get reminderId => text()();
+  IntColumn get amountCents => integer()();
+
+  /// Fecha del pago en hora local de pared.
+  TextColumn get date => text()();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  IntColumn get updatedAt => integer()();
+  TextColumn get originDevice => text().withDefault(const Constant(''))();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Dispositivos: este (`isThisDevice`) y los emparejados (fase 3).
+@DataClassName('DeviceRow')
+class Devices extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text().withDefault(const Constant(''))();
+
+  /// "android" o "windows".
+  TextColumn get platform => text().withDefault(const Constant(''))();
+  BoolColumn get isThisDevice => boolean().withDefault(const Constant(false))();
+
+  /// Clave pública X25519 del emparejamiento (fase 3), en base64.
+  TextColumn get publicKey => text().nullable()();
+
+  /// Milisegundos UTC.
+  IntColumn get pairedAt => integer().nullable()();
+  IntColumn get lastSyncAt => integer().nullable()();
+  IntColumn get updatedAt => integer()();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
