@@ -1,7 +1,12 @@
-// Herramienta del líder: dibuja Remi con los datos de ejemplo, en varios
-// tamaños de pantalla de PC y en el celular, y guarda las imágenes en
-// build/screens/ (no se suben a git). Sirve para comparar con la maqueta del
-// plan (docs/plan-remi.html) sin abrir la app de verdad ni tocar datos reales.
+// Herramienta del líder: dibuja Remi con los datos de ejemplo y guarda
+// imágenes chicas en build/screens/ (no se suben a git), para comparar con la
+// maqueta del plan (docs/plan-remi.html) sin abrir la app ni tocar datos reales.
+//
+// Por defecto saca solo 4 capturas (PC 1920x1080, PC 1366x768, ventana
+// 800x600 y celular), reducidas a 960 px de ancho como máximo. Para otras:
+//   $env:REMI_SCREENS = 'dinero'          # vistas de dinero
+//   $env:REMI_SCREENS = 'todas'           # todo el catálogo
+//   $env:REMI_SCREENS = 'pc-2560x1440,cel-dinero'   # por nombre
 //
 // Uso, desde la carpeta del proyecto:
 //   & .\tool\flutter.ps1 test tool/screens/render_screens_test.dart
@@ -21,31 +26,59 @@ import 'package:remi/ui/remi_home.dart';
 /// Sábado 12 de diciembre de 2026 a las 10:00, como en la maqueta.
 final DateTime _now = DateTime(2026, 12, 12, 10);
 
-/// Tamaños de ventana en píxeles lógicos (lo que ve Flutter tras la escala de
-/// Windows). Nombre → tamaño.
-const Map<String, Size> _sizes = {
-  // Full HD al 150 % (portátiles chicas): 1280x720.
-  '1920x1080-150': Size(1280, 720),
-  // Portátil chica: 1366x768 al 100 %.
-  '1366x768': Size(1366, 768),
-  // Full HD al 125 % (lo más común en portátiles): 1536x864.
-  '1920x1080-125': Size(1536, 864),
-  // Full HD al 100 %.
-  '1920x1080': Size(1920, 1080),
-  // 2K al 100 %.
-  '2560x1440': Size(2560, 1440),
-  // Ventana a media pantalla en Full HD al 100 %.
-  'media-1080': Size(960, 1040),
-  // Ventana chica: justo en el límite de los tres paneles.
-  'ventana-1000x700': Size(1000, 700),
-  // Pantalla ultra ancha.
-  'ultraancha-3440x1440': Size(3440, 1440),
-  // Ventana chica.
-  'ventana-800x600': Size(800, 600),
+/// Ancho máximo de las imágenes guardadas (se dibuja al tamaño real y se
+/// guarda reducido).
+const double _maxWidth = 960;
+
+/// Una captura: tamaño en píxeles lógicos (lo que ve Flutter tras la escala de
+/// Windows), plataforma y, si hace falta, un toque antes de capturar.
+class _Shot {
+  const _Shot(this.size, {this.phone = false, this.tap, this.tapLast = false, this.groups = const {}});
+  final Size size;
+  final bool phone;
+
+  /// Texto que se toca antes de la captura (null = como abre).
+  final String? tap;
+
+  /// Tocar la última coincidencia de [tap] en vez de la primera.
+  final bool tapLast;
+
+  /// Grupos de REMI_SCREENS que la incluyen ("basicas", "dinero").
+  final Set<String> groups;
+}
+
+/// Catálogo. Las "basicas" salen siempre que no se pida otra cosa.
+const Map<String, _Shot> _catalog = {
+  // La pantalla de la persona: Full HD al 100 %.
+  'pc-1920x1080': _Shot(Size(1920, 1080), groups: {'basicas'}),
+  // Portátil chica.
+  'pc-1366x768': _Shot(Size(1366, 768), groups: {'basicas'}),
+  // Ventana chica: dos paneles.
+  'pc-ventana-800x600': _Shot(Size(800, 600), groups: {'basicas'}),
+  'cel-hoy': _Shot(Size(412, 915), phone: true, groups: {'basicas'}),
+  // Dinero.
+  'pc-1920x1080-deudas': _Shot(Size(1920, 1080), tap: 'Deudas', groups: {'dinero'}),
+  'pc-1920x1080-pagos': _Shot(Size(1920, 1080), tap: 'Pagos', groups: {'dinero'}),
+  'cel-dinero': _Shot(Size(412, 915), phone: true, tap: 'Dinero', tapLast: true, groups: {'dinero'}),
+  // Otros tamaños de PC.
+  'pc-1920x1080-150': _Shot(Size(1280, 720)),
+  'pc-1920x1080-125': _Shot(Size(1536, 864)),
+  'pc-2560x1440': _Shot(Size(2560, 1440)),
+  'pc-media-1080': _Shot(Size(960, 1040)),
+  'pc-ventana-1000x700': _Shot(Size(1000, 700)),
+  'pc-ultraancha-3440x1440': _Shot(Size(3440, 1440)),
 };
 
-/// El S25 Ultra en píxeles lógicos.
-const Size _phone = Size(412, 915);
+/// Nombres a sacar según REMI_SCREENS (vacío = las básicas).
+List<String> _selected() {
+  final raw = (Platform.environment['REMI_SCREENS'] ?? '').trim();
+  final wanted = raw.isEmpty ? {'basicas'} : raw.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toSet();
+  if (wanted.contains('todas')) return _catalog.keys.toList();
+  return [
+    for (final MapEntry(key: name, value: shot) in _catalog.entries)
+      if (wanted.contains(name) || shot.groups.any(wanted.contains)) name,
+  ];
+}
 
 Future<void> _loadFonts() async {
   Future<void> family(String name, List<String> files) async {
@@ -76,84 +109,60 @@ Future<void> _loadFonts() async {
 }
 
 void main() {
-  late Directory out;
+  testWidgets('dibuja Remi (capturas chicas)', (tester) async {
+    await tester.runAsync(_loadFonts);
+    final out = Directory('build/screens')..createSync(recursive: true);
+    final names = _selected();
+    expect(names, isNotEmpty, reason: 'REMI_SCREENS no coincide con ninguna captura');
 
-  Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-  }
-
-  /// Dibuja Remi en [size] y guarda una imagen por cada paso de [steps]
-  /// (nombre → toques antes de la captura; null = como abre).
-  Future<void> shoot(
-    WidgetTester tester, {
-    required String prefix,
-    required Size size,
-    required TargetPlatform platform,
-    required Map<String, Future<void> Function()?> steps,
-  }) async {
-    debugDefaultTargetPlatformOverride = platform;
-    tester.view.physicalSize = size;
-    tester.view.devicePixelRatio = 1;
-    final repo = InMemoryReminderRepository(
-      initial: sampleReminders(_now),
-      people: samplePeople(),
-      payments: samplePayments(_now),
-      clock: () => _now,
-    );
-    final boundary = GlobalKey();
-    await tester.pumpWidget(RepaintBoundary(
-      key: boundary,
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: remiTheme(),
-        locale: remiLocale,
-        supportedLocales: remiSupportedLocales,
-        localizationsDelegates: remiLocalizationsDelegates,
-        home: RemiHome(repository: repo, money: repo, settings: repo, clock: () => _now, onLock: () {}),
-      ),
-    ));
-    await settle(tester);
-    for (final MapEntry(key: name, value: step) in steps.entries) {
-      if (step != null) {
-        await step();
-        await settle(tester);
+    for (final name in names) {
+      final shot = _catalog[name]!;
+      // flutter_test usa Android por defecto: en la PC se fuerza Windows.
+      debugDefaultTargetPlatformOverride = shot.phone ? TargetPlatform.android : TargetPlatform.windows;
+      tester.view.physicalSize = shot.size;
+      tester.view.devicePixelRatio = 1;
+      final repo = InMemoryReminderRepository(
+        initial: sampleReminders(_now),
+        people: samplePeople(),
+        payments: samplePayments(_now),
+        clock: () => _now,
+      );
+      final boundary = GlobalKey();
+      await tester.pumpWidget(RepaintBoundary(
+        key: boundary,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: remiTheme(),
+          locale: remiLocale,
+          supportedLocales: remiSupportedLocales,
+          localizationsDelegates: remiLocalizationsDelegates,
+          home: RemiHome(repository: repo, money: repo, settings: repo, clock: () => _now, onLock: () {}),
+        ),
+      ));
+      await _settle(tester);
+      final tap = shot.tap;
+      if (tap != null) {
+        final found = find.text(tap);
+        await tester.tap(shot.tapLast ? found.last : found.first);
+        await _settle(tester);
       }
       final render = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final ratio = shot.size.width > _maxWidth ? _maxWidth / shot.size.width : 1.0;
       await tester.runAsync(() async {
-        final image = await render.toImage(pixelRatio: 1);
+        final image = await render.toImage(pixelRatio: ratio);
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        File('${out.path}/$prefix-$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+        File('${out.path}/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
       });
+      await tester.pumpWidget(const SizedBox());
+      await repo.close();
+      debugDefaultTargetPlatformOverride = null;
     }
-    await tester.pumpWidget(const SizedBox());
-    await repo.close();
-    debugDefaultTargetPlatformOverride = null;
-  }
-
-  testWidgets('dibuja Remi en la PC y en el celular', (tester) async {
-    await tester.runAsync(_loadFonts);
-    out = Directory('build/screens')..createSync(recursive: true);
-    Future<void> tap(String text) => tester.tap(find.text(text).first);
-
-    // PC (flutter_test usa Android por defecto: se fuerza Windows).
-    for (final MapEntry(key: name, value: size) in _sizes.entries) {
-      await shoot(tester, prefix: 'pc', size: size, platform: TargetPlatform.windows, steps: {
-        name: null,
-        // La vista de dinero, solo en la pantalla de la persona y en la base.
-        if (name == '1920x1080' || name == '1920x1080-125') ...{
-          '$name-deudas': () => tap('Deudas'),
-          '$name-pagos': () => tap('Pagos'),
-        },
-      });
-    }
-
-    // Celular.
-    await shoot(tester, prefix: 'cel', size: _phone, platform: TargetPlatform.android, steps: {
-      'hoy': null,
-      'dinero': () => tester.tap(find.text('Dinero').last),
-    });
     tester.view.reset();
   });
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
