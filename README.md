@@ -2,9 +2,9 @@
 
 Remi es una app personal para **Android y Windows** que ayuda a recordar cada día lo importante: cumpleaños, deudas (quién te debe y a quién le debes), facturas, tareas, medicinas, documentos que vencen y cosas prestadas.
 
-Todo queda **cifrado en tus propios dispositivos**. No hay nube, ni cuentas, ni publicidad, ni analíticas. Remi no se conecta a internet y usarla cuesta **$0**.
+Todo queda **cifrado en tus propios dispositivos**. No hay nube, ni cuentas, ni publicidad, ni analíticas. Remi no se conecta a internet (solo habla con tu otro dispositivo por el Wi-Fi de casa, para sincronizar) y usarla cuesta **$0**.
 
-> **Estado:** en desarrollo. Fases 1 («Base segura») y 2 («Dinero») de 4 terminadas.
+> **Estado:** en desarrollo. Fases 1 («Base segura»), 2 («Dinero») y 3 («Sincronización y respaldo») de 4 terminadas.
 > - Funciona en Android y en Windows.
 
 ---
@@ -31,6 +31,14 @@ Todo queda **cifrado en tus propios dispositivos**. No hay nube, ni cuentas, ni 
 - **El ojito**: oculta o muestra todos los montos («••••») en toda la app, y cada dispositivo recuerda la elección.
 - **Mensaje para cobrar** en tres tonos: amable, furioso (de juego, sin insultos ni amenazas) y aristocrático. Se edita antes de mandarlo. **WhatsApp** y **SMS** solo abren la otra app con el texto escrito; también se puede copiar. Remi no se conecta a internet.
 - Los botones de los avisos llevan el nombre del tipo («Me pagó», «Pagado», «Tomada») y al tocar un aviso se abre ese recordatorio.
+
+## Sincronización y respaldo (fase 3)
+
+- **Emparejar con un QR:** la PC muestra un QR y el celular lo escanea con la cámara; los dos muestran un código de 4 dígitos que tú confirmas. El QR vale un solo uso y vence a los 2 minutos.
+- **Sincronizar a mano**, con «Sincronizar ahora», por el **Wi-Fi de casa** (red privada). No hay servidor, ni nube, ni segundo plano. Cada dispositivo trabaja solo cuando está fuera de casa y se ponen al día al verse.
+- **Cifrado de punta a punta:** claves X25519 de cada dispositivo, canal AES-256-GCM y rechazo de cualquier conexión fuera de redes privadas. La PC solo acepta mientras Remi esté desbloqueado y «Aceptar sincronización» esté activo.
+- **Gana el cambio más reciente, campo por campo.** Borrar y editar a la vez se resuelve por fecha. Las preferencias de cada dispositivo (como el ojito) no se sincronizan.
+- **Respaldo cifrado `.remibak`:** lo guardas donde quieras, con una contraseña propia (mínimo 10 caracteres; Argon2id + AES-256-GCM). Si la pierdes, no hay forma de recuperarlo. Restaurar **fusiona** con lo que ya tienes y nunca pisa lo más nuevo.
 
 ## Seguridad
 
@@ -78,7 +86,7 @@ flowchart LR
 | `lib/ui/`, `lib/theme/` | Pantallas, dibujos y tema |
 | `lib/app/` | Une todas las piezas |
 | `windows/runner/` | Una sola instancia y cerrar a la bandeja (C++) |
-| `test/` | 805 pruebas automáticas, incluidos flujos completos con la app entera |
+| `test/` | 1055 pruebas automáticas, incluidos flujos completos con la app entera |
 
 **Paquetes principales:**
 - base de datos: `drift`, `sqlite3`;

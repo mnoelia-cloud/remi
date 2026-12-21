@@ -6,6 +6,9 @@ import 'db/database.dart';
 import 'db/money_mapping.dart';
 import 'db/reminder_mapping.dart';
 import 'repository_rules.dart';
+import 'sync_mapping.dart';
+import 'sync_store.dart';
+import 'db/sync_rows.dart';
 
 /// [RemiStore] sobre la base cifrada (drift + SQLite3 Multiple Ciphers):
 /// recordatorios, personas, pagos y preferencias de este dispositivo.
@@ -75,9 +78,7 @@ class DriftReminderRepository implements RemiStore {
       final current = reminderFromRow(row);
       if (!current.isActive) return null;
       final left = _rules.settlementCents(current, await _paymentsOf(id));
-      if (left > 0) {
-        await db.into(db.payments).insert(paymentToCompanion(_rules.settlement(current, left)));
-      }
+      if (left > 0) await _upsertPayment(_rules.settlement(current, left));
       return _complete(current);
     });
   }
@@ -119,7 +120,7 @@ class DriftReminderRepository implements RemiStore {
   @override
   Future<Person> savePerson(Person person) async {
     final p = _rules.preparePerson(person);
-    await db.into(db.people).insertOnConflictUpdate(personToCompanion(p));
+    await _upsertPerson(p);
     return p;
   }
 
@@ -128,9 +129,7 @@ class DriftReminderRepository implements RemiStore {
     return db.transaction(() async {
       final row = await _personRow(id);
       if (row == null || row.deleted) return;
-      await db.into(db.people).insertOnConflictUpdate(
-            personToCompanion(_rules.tombstonePerson(personFromRow(row))),
-          );
+      await _upsertPerson(_rules.tombstonePerson(personFromRow(row)));
       final named = await (db.select(db.reminders)
             ..where((t) => t.personId.equals(id) & t.deleted.equals(false)))
           .get();
@@ -235,7 +234,7 @@ class DriftReminderRepository implements RemiStore {
     await _upsert(c.done);
     final next = c.next;
     if (next == null) return null;
-    await db.into(db.reminders).insert(reminderToCompanion(next, spawnedFrom: current.id));
+    await _upsert(next, spawnedFrom: current.id);
     return next;
   }
 
@@ -282,12 +281,127 @@ class DriftReminderRepository implements RemiStore {
             .get(),
       );
 
-  Future<void> _upsert(Reminder r) =>
-      db.into(db.reminders).insertOnConflictUpdate(reminderToCompanion(r));
+  /// Guarda [r] sellando solo los campos que cambiaron (`field_stamps`).
+  /// [spawnedFrom] solo se da al crear el siguiente de un "Hecho".
+  Future<void> _upsert(Reminder r, {String? spawnedFrom}) async {
+    final old = await _row(r.id);
+    final oldFields = old == null ? null : reminderRowFields(old);
+    final stamps = sealStamps(
+      oldFields: oldFields,
+      oldStamps: old == null ? const {} : fillStamps(oldFields!, decodeStamps(old.fieldStamps), old.updatedAt),
+      newFields: reminderFields(r, spawnedFrom: spawnedFrom ?? old?.spawnedFrom),
+      at: r.updatedAt.millisecondsSinceEpoch,
+    );
+    await db.into(db.reminders).insertOnConflictUpdate(
+        reminderToCompanion(r, spawnedFrom: spawnedFrom, fieldStamps: encodeStamps(stamps)));
+  }
 
-  Future<void> _upsertPayment(Payment p) =>
-      db.into(db.payments).insertOnConflictUpdate(paymentToCompanion(p));
+  Future<void> _upsertPayment(Payment p) async {
+    final old = await (db.select(db.payments)..where((t) => t.id.equals(p.id))).getSingleOrNull();
+    final oldFields = old == null ? null : paymentRowFields(old);
+    final stamps = sealStamps(
+      oldFields: oldFields,
+      oldStamps: old == null ? const {} : fillStamps(oldFields!, decodeStamps(old.fieldStamps), old.updatedAt),
+      newFields: paymentFields(p),
+      at: p.updatedAt?.millisecondsSinceEpoch ?? 0,
+    );
+    await db.into(db.payments)
+        .insertOnConflictUpdate(paymentToCompanion(p, fieldStamps: encodeStamps(stamps)));
+  }
 
+  Future<void> _upsertPerson(Person p) async {
+    final old = await _personRow(p.id);
+    final oldFields = old == null ? null : personRowFields(old);
+    final stamps = sealStamps(
+      oldFields: oldFields,
+      oldStamps: old == null ? const {} : fillStamps(oldFields!, decodeStamps(old.fieldStamps), old.updatedAt),
+      newFields: personFields(p),
+      at: p.updatedAt?.millisecondsSinceEpoch ?? 0,
+    );
+    await db.into(db.people)
+        .insertOnConflictUpdate(personToCompanion(p, fieldStamps: encodeStamps(stamps)));
+  }
+
+  // ---- Sincronización (SyncStore) ----
+
+  @override
+  Future<List<SyncRow>> exportAll() async => clampRows([
+        for (final r in await db.select(db.reminders).get()) reminderSyncRow(r),
+        for (final p in await db.select(db.people).get()) personSyncRow(p),
+        for (final p in await db.select(db.payments).get()) paymentSyncRow(p),
+      ], _rules.clock());
+
+  @override
+  Future<Map<String, int>> versionVector() async => versionVectorOf(await exportAll());
+
+  @override
+  Future<List<SyncRow>> rowsNewerThan(Map<String, int> vector) async =>
+      rowsNewerThanOf(await exportAll(), vector);
+
+  @override
+  Future<SyncApplyResult> applyRows(List<SyncRow> rows) async {
+    final now = _rules.clock();
+    // Valida y normaliza todo antes de abrir la transacción: una fila mala no deja nada a medias.
+    final incoming = foldIncoming(rows, canonicalRow, now);
+    return db.transaction(() async {
+      var applied = 0;
+      final debts = <String>{};
+      final paymentsChanged = <String>{};
+      for (final row in incoming) {
+        final existing = await _syncRow(row.kind, row.id);
+        final merged = mergeRows(existing ?? row, row, now: now);
+        if (existing != null && merged == existing) continue;
+        await _writeSyncRow(merged);
+        applied++;
+        if (merged.kind == SyncKind.reminder) debts.add(merged.id);
+        if (merged.kind == SyncKind.payment) {
+          final debt = merged.fields['reminderId'] as String;
+          debts.add(debt);
+          paymentsChanged.add(debt);
+        }
+      }
+      for (final id in debts) {
+        final row = await _row(id);
+        if (row == null || row.deleted) continue;
+        final debt = reminderFromRow(row);
+        final fixed = _rules.reconcileWithBalance(debt, balanceCents(debt, await _paymentsOf(id)),
+            paymentsChanged: paymentsChanged.contains(id));
+        if (fixed != null) await _upsert(fixed);
+      }
+      return SyncApplyResult(sent: rows.length, applied: applied);
+    });
+  }
+
+  Future<SyncRow?> _syncRow(SyncKind kind, String id) async {
+    switch (kind) {
+      case SyncKind.reminder:
+        final r = await _row(id);
+        return r == null ? null : reminderSyncRow(r);
+      case SyncKind.person:
+        final p = await _personRow(id);
+        return p == null ? null : personSyncRow(p);
+      case SyncKind.payment:
+        final p = await (db.select(db.payments)..where((t) => t.id.equals(id))).getSingleOrNull();
+        return p == null ? null : paymentSyncRow(p);
+    }
+  }
+
+  Future<void> _writeSyncRow(SyncRow row) async {
+    final ms = row.updatedAt;
+    final stamps = encodeStamps(row.stamps);
+    switch (row.kind) {
+      case SyncKind.reminder:
+        final r = reminderFromFields(row.id, row.fields, updatedAtMs: ms, originDevice: row.originDevice);
+        await db.into(db.reminders).insertOnConflictUpdate(reminderToCompanion(r,
+            spawnedFromValue: Value(row.fields['spawnedFrom'] as String?), fieldStamps: stamps));
+      case SyncKind.person:
+        final p = personFromFields(row.id, row.fields, updatedAtMs: ms, originDevice: row.originDevice);
+        await db.into(db.people).insertOnConflictUpdate(personToCompanion(p, fieldStamps: stamps));
+      case SyncKind.payment:
+        final p = paymentFromFields(row.id, row.fields, updatedAtMs: ms, originDevice: row.originDevice);
+        await db.into(db.payments).insertOnConflictUpdate(paymentToCompanion(p, fieldStamps: stamps));
+    }
+  }
   static List<OrderingTerm Function($PaymentsTable t)> get _paymentOrder => [
         (t) => OrderingTerm.asc(t.date),
         (t) => OrderingTerm.asc(t.updatedAt),

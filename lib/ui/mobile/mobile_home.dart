@@ -13,6 +13,8 @@ import '../format.dart';
 import '../money/money_tab.dart';
 import '../money/people_screen.dart';
 import '../remi_controller.dart';
+import '../sync/backup_section.dart';
+import '../sync/sync_section.dart';
 import '../views.dart';
 import '../widgets/common.dart';
 import '../widgets/reminder_detail.dart';
@@ -464,8 +466,9 @@ class SettingsTab extends StatelessWidget {
                   onTap: () => openPeople(context),
                 ),
               ],
+              const SyncSection(),
+              const BackupSection(),
               const GroupHeader('Próximamente'),
-              row('Sincronización con la PC', 'Fase 3'),
               row('Escritura rápida y calendario', 'Fase 4'),
               const SizedBox(height: 26),
               const ChainOrnament(),

@@ -18,6 +18,7 @@ import '../actions.dart';
 import '../art/glyphs.dart';
 import '../money/people_screen.dart';
 import '../remi_controller.dart';
+import '../sync/sync_screen.dart';
 import '../views.dart';
 import '../widgets/common.dart';
 import '../widgets/reminder_detail.dart';
@@ -219,6 +220,7 @@ class _DesktopHomeState extends State<DesktopHome> {
     final selected = c.find(selectedId);
     final sheet = !threePanes && _sheetOpen && selected != null;
     final VoidCallback? people = c.hasMoney ? () => openPeople(context) : null;
+    void sync() => openSyncSettings(context);
 
     Widget body;
     if (!c.loaded) {
@@ -248,6 +250,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                   onView: _setView,
                   pictureHeight: m.sidePictureHeight,
                   onPeople: people,
+                  onSync: sync,
                 ),
               ),
             ),
@@ -263,7 +266,7 @@ class _DesktopHomeState extends State<DesktopHome> {
           children: [
             SizedBox(
               width: m.sidebarWidth,
-              child: _withBorder(DesktopSidebar(view: _view, now: now, onView: _setView, compact: true, onPeople: people)),
+              child: _withBorder(DesktopSidebar(view: _view, now: now, onView: _setView, compact: true, onPeople: people, onSync: sync)),
             ),
             Expanded(child: list),
           ],
@@ -317,6 +320,10 @@ class _DesktopHomeState extends State<DesktopHome> {
             shape: const RoundedRectangleBorder(),
             child: DesktopSidebar(
               pictureHeight: m.sidePictureHeight,
+              onSync: () {
+                _scaffold.currentState?.closeDrawer();
+                sync();
+              },
               onPeople: people == null
                   ? null
                   : () {

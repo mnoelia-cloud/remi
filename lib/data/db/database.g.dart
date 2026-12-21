@@ -280,6 +280,18 @@ class $RemindersTable extends Reminders
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _fieldStampsMeta = const VerificationMeta(
+    'fieldStamps',
+  );
+  @override
+  late final GeneratedColumn<String> fieldStamps = GeneratedColumn<String>(
+    'field_stamps',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -306,6 +318,7 @@ class $RemindersTable extends Reminders
     spawnedFrom,
     anchorDue,
     anchorAllDay,
+    fieldStamps,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -497,6 +510,15 @@ class $RemindersTable extends Reminders
         ),
       );
     }
+    if (data.containsKey('field_stamps')) {
+      context.handle(
+        _fieldStampsMeta,
+        fieldStamps.isAcceptableOrUnknown(
+          data['field_stamps']!,
+          _fieldStampsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -602,6 +624,10 @@ class $RemindersTable extends Reminders
         DriftSqlType.bool,
         data['${effectivePrefix}anchor_all_day'],
       )!,
+      fieldStamps: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}field_stamps'],
+      )!,
     );
   }
 
@@ -660,6 +686,10 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
 
   /// Si la repetición original era de "todo el día". Solo vale con `anchor_due`.
   final bool anchorAllDay;
+
+  /// (Esquema 4) Sello de la última vez que cambió cada campo: JSON {campo: ms UTC}.
+  /// Lo escribe el repositorio al guardar; sirve para fusionar campo por campo.
+  final String fieldStamps;
   const ReminderRow({
     required this.id,
     required this.type,
@@ -685,6 +715,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     this.spawnedFrom,
     this.anchorDue,
     required this.anchorAllDay,
+    required this.fieldStamps,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -727,6 +758,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
       map['anchor_due'] = Variable<String>(anchorDue);
     }
     map['anchor_all_day'] = Variable<bool>(anchorAllDay);
+    map['field_stamps'] = Variable<String>(fieldStamps);
     return map;
   }
 
@@ -770,6 +802,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
           ? const Value.absent()
           : Value(anchorDue),
       anchorAllDay: Value(anchorAllDay),
+      fieldStamps: Value(fieldStamps),
     );
   }
 
@@ -803,6 +836,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
       spawnedFrom: serializer.fromJson<String?>(json['spawnedFrom']),
       anchorDue: serializer.fromJson<String?>(json['anchorDue']),
       anchorAllDay: serializer.fromJson<bool>(json['anchorAllDay']),
+      fieldStamps: serializer.fromJson<String>(json['fieldStamps']),
     );
   }
   @override
@@ -833,6 +867,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
       'spawnedFrom': serializer.toJson<String?>(spawnedFrom),
       'anchorDue': serializer.toJson<String?>(anchorDue),
       'anchorAllDay': serializer.toJson<bool>(anchorAllDay),
+      'fieldStamps': serializer.toJson<String>(fieldStamps),
     };
   }
 
@@ -861,6 +896,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     Value<String?> spawnedFrom = const Value.absent(),
     Value<String?> anchorDue = const Value.absent(),
     bool? anchorAllDay,
+    String? fieldStamps,
   }) => ReminderRow(
     id: id ?? this.id,
     type: type ?? this.type,
@@ -888,6 +924,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     spawnedFrom: spawnedFrom.present ? spawnedFrom.value : this.spawnedFrom,
     anchorDue: anchorDue.present ? anchorDue.value : this.anchorDue,
     anchorAllDay: anchorAllDay ?? this.anchorAllDay,
+    fieldStamps: fieldStamps ?? this.fieldStamps,
   );
   ReminderRow copyWithCompanion(RemindersCompanion data) {
     return ReminderRow(
@@ -935,6 +972,9 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
       anchorAllDay: data.anchorAllDay.present
           ? data.anchorAllDay.value
           : this.anchorAllDay,
+      fieldStamps: data.fieldStamps.present
+          ? data.fieldStamps.value
+          : this.fieldStamps,
     );
   }
 
@@ -964,7 +1004,8 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
           ..write('deleted: $deleted, ')
           ..write('spawnedFrom: $spawnedFrom, ')
           ..write('anchorDue: $anchorDue, ')
-          ..write('anchorAllDay: $anchorAllDay')
+          ..write('anchorAllDay: $anchorAllDay, ')
+          ..write('fieldStamps: $fieldStamps')
           ..write(')'))
         .toString();
   }
@@ -995,6 +1036,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     spawnedFrom,
     anchorDue,
     anchorAllDay,
+    fieldStamps,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -1023,7 +1065,8 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
           other.deleted == this.deleted &&
           other.spawnedFrom == this.spawnedFrom &&
           other.anchorDue == this.anchorDue &&
-          other.anchorAllDay == this.anchorAllDay);
+          other.anchorAllDay == this.anchorAllDay &&
+          other.fieldStamps == this.fieldStamps);
 }
 
 class RemindersCompanion extends UpdateCompanion<ReminderRow> {
@@ -1051,6 +1094,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
   final Value<String?> spawnedFrom;
   final Value<String?> anchorDue;
   final Value<bool> anchorAllDay;
+  final Value<String> fieldStamps;
   final Value<int> rowid;
   const RemindersCompanion({
     this.id = const Value.absent(),
@@ -1077,6 +1121,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     this.spawnedFrom = const Value.absent(),
     this.anchorDue = const Value.absent(),
     this.anchorAllDay = const Value.absent(),
+    this.fieldStamps = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RemindersCompanion.insert({
@@ -1104,6 +1149,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     this.spawnedFrom = const Value.absent(),
     this.anchorDue = const Value.absent(),
     this.anchorAllDay = const Value.absent(),
+    this.fieldStamps = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        type = Value(type),
@@ -1135,6 +1181,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     Expression<String>? spawnedFrom,
     Expression<String>? anchorDue,
     Expression<bool>? anchorAllDay,
+    Expression<String>? fieldStamps,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1162,6 +1209,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
       if (spawnedFrom != null) 'spawned_from': spawnedFrom,
       if (anchorDue != null) 'anchor_due': anchorDue,
       if (anchorAllDay != null) 'anchor_all_day': anchorAllDay,
+      if (fieldStamps != null) 'field_stamps': fieldStamps,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1191,6 +1239,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     Value<String?>? spawnedFrom,
     Value<String?>? anchorDue,
     Value<bool>? anchorAllDay,
+    Value<String>? fieldStamps,
     Value<int>? rowid,
   }) {
     return RemindersCompanion(
@@ -1218,6 +1267,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
       spawnedFrom: spawnedFrom ?? this.spawnedFrom,
       anchorDue: anchorDue ?? this.anchorDue,
       anchorAllDay: anchorAllDay ?? this.anchorAllDay,
+      fieldStamps: fieldStamps ?? this.fieldStamps,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1297,6 +1347,9 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     if (anchorAllDay.present) {
       map['anchor_all_day'] = Variable<bool>(anchorAllDay.value);
     }
+    if (fieldStamps.present) {
+      map['field_stamps'] = Variable<String>(fieldStamps.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1330,6 +1383,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
           ..write('spawnedFrom: $spawnedFrom, ')
           ..write('anchorDue: $anchorDue, ')
           ..write('anchorAllDay: $anchorAllDay, ')
+          ..write('fieldStamps: $fieldStamps, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1417,6 +1471,18 @@ class $PeopleTable extends People with TableInfo<$PeopleTable, PersonRow> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _fieldStampsMeta = const VerificationMeta(
+    'fieldStamps',
+  );
+  @override
+  late final GeneratedColumn<String> fieldStamps = GeneratedColumn<String>(
+    'field_stamps',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1426,6 +1492,7 @@ class $PeopleTable extends People with TableInfo<$PeopleTable, PersonRow> {
     updatedAt,
     originDevice,
     deleted,
+    fieldStamps,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1487,6 +1554,15 @@ class $PeopleTable extends People with TableInfo<$PeopleTable, PersonRow> {
         deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
       );
     }
+    if (data.containsKey('field_stamps')) {
+      context.handle(
+        _fieldStampsMeta,
+        fieldStamps.isAcceptableOrUnknown(
+          data['field_stamps']!,
+          _fieldStampsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1524,6 +1600,10 @@ class $PeopleTable extends People with TableInfo<$PeopleTable, PersonRow> {
         DriftSqlType.bool,
         data['${effectivePrefix}deleted'],
       )!,
+      fieldStamps: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}field_stamps'],
+      )!,
     );
   }
 
@@ -1541,6 +1621,10 @@ class PersonRow extends DataClass implements Insertable<PersonRow> {
   final int updatedAt;
   final String originDevice;
   final bool deleted;
+
+  /// (Esquema 4) Sello de la última vez que cambió cada campo: JSON {campo: ms UTC}.
+  /// Lo escribe el repositorio al guardar; sirve para fusionar campo por campo.
+  final String fieldStamps;
   const PersonRow({
     required this.id,
     required this.name,
@@ -1549,6 +1633,7 @@ class PersonRow extends DataClass implements Insertable<PersonRow> {
     required this.updatedAt,
     required this.originDevice,
     required this.deleted,
+    required this.fieldStamps,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1560,6 +1645,7 @@ class PersonRow extends DataClass implements Insertable<PersonRow> {
     map['updated_at'] = Variable<int>(updatedAt);
     map['origin_device'] = Variable<String>(originDevice);
     map['deleted'] = Variable<bool>(deleted);
+    map['field_stamps'] = Variable<String>(fieldStamps);
     return map;
   }
 
@@ -1572,6 +1658,7 @@ class PersonRow extends DataClass implements Insertable<PersonRow> {
       updatedAt: Value(updatedAt),
       originDevice: Value(originDevice),
       deleted: Value(deleted),
+      fieldStamps: Value(fieldStamps),
     );
   }
 
@@ -1588,6 +1675,7 @@ class PersonRow extends DataClass implements Insertable<PersonRow> {
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
       originDevice: serializer.fromJson<String>(json['originDevice']),
       deleted: serializer.fromJson<bool>(json['deleted']),
+      fieldStamps: serializer.fromJson<String>(json['fieldStamps']),
     );
   }
   @override
@@ -1601,6 +1689,7 @@ class PersonRow extends DataClass implements Insertable<PersonRow> {
       'updatedAt': serializer.toJson<int>(updatedAt),
       'originDevice': serializer.toJson<String>(originDevice),
       'deleted': serializer.toJson<bool>(deleted),
+      'fieldStamps': serializer.toJson<String>(fieldStamps),
     };
   }
 
@@ -1612,6 +1701,7 @@ class PersonRow extends DataClass implements Insertable<PersonRow> {
     int? updatedAt,
     String? originDevice,
     bool? deleted,
+    String? fieldStamps,
   }) => PersonRow(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -1620,6 +1710,7 @@ class PersonRow extends DataClass implements Insertable<PersonRow> {
     updatedAt: updatedAt ?? this.updatedAt,
     originDevice: originDevice ?? this.originDevice,
     deleted: deleted ?? this.deleted,
+    fieldStamps: fieldStamps ?? this.fieldStamps,
   );
   PersonRow copyWithCompanion(PeopleCompanion data) {
     return PersonRow(
@@ -1632,6 +1723,9 @@ class PersonRow extends DataClass implements Insertable<PersonRow> {
           ? data.originDevice.value
           : this.originDevice,
       deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      fieldStamps: data.fieldStamps.present
+          ? data.fieldStamps.value
+          : this.fieldStamps,
     );
   }
 
@@ -1644,14 +1738,23 @@ class PersonRow extends DataClass implements Insertable<PersonRow> {
           ..write('notes: $notes, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('originDevice: $originDevice, ')
-          ..write('deleted: $deleted')
+          ..write('deleted: $deleted, ')
+          ..write('fieldStamps: $fieldStamps')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, phone, notes, updatedAt, originDevice, deleted);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    phone,
+    notes,
+    updatedAt,
+    originDevice,
+    deleted,
+    fieldStamps,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1662,7 +1765,8 @@ class PersonRow extends DataClass implements Insertable<PersonRow> {
           other.notes == this.notes &&
           other.updatedAt == this.updatedAt &&
           other.originDevice == this.originDevice &&
-          other.deleted == this.deleted);
+          other.deleted == this.deleted &&
+          other.fieldStamps == this.fieldStamps);
 }
 
 class PeopleCompanion extends UpdateCompanion<PersonRow> {
@@ -1673,6 +1777,7 @@ class PeopleCompanion extends UpdateCompanion<PersonRow> {
   final Value<int> updatedAt;
   final Value<String> originDevice;
   final Value<bool> deleted;
+  final Value<String> fieldStamps;
   final Value<int> rowid;
   const PeopleCompanion({
     this.id = const Value.absent(),
@@ -1682,6 +1787,7 @@ class PeopleCompanion extends UpdateCompanion<PersonRow> {
     this.updatedAt = const Value.absent(),
     this.originDevice = const Value.absent(),
     this.deleted = const Value.absent(),
+    this.fieldStamps = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PeopleCompanion.insert({
@@ -1692,6 +1798,7 @@ class PeopleCompanion extends UpdateCompanion<PersonRow> {
     required int updatedAt,
     this.originDevice = const Value.absent(),
     this.deleted = const Value.absent(),
+    this.fieldStamps = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -1704,6 +1811,7 @@ class PeopleCompanion extends UpdateCompanion<PersonRow> {
     Expression<int>? updatedAt,
     Expression<String>? originDevice,
     Expression<bool>? deleted,
+    Expression<String>? fieldStamps,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1714,6 +1822,7 @@ class PeopleCompanion extends UpdateCompanion<PersonRow> {
       if (updatedAt != null) 'updated_at': updatedAt,
       if (originDevice != null) 'origin_device': originDevice,
       if (deleted != null) 'deleted': deleted,
+      if (fieldStamps != null) 'field_stamps': fieldStamps,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1726,6 +1835,7 @@ class PeopleCompanion extends UpdateCompanion<PersonRow> {
     Value<int>? updatedAt,
     Value<String>? originDevice,
     Value<bool>? deleted,
+    Value<String>? fieldStamps,
     Value<int>? rowid,
   }) {
     return PeopleCompanion(
@@ -1736,6 +1846,7 @@ class PeopleCompanion extends UpdateCompanion<PersonRow> {
       updatedAt: updatedAt ?? this.updatedAt,
       originDevice: originDevice ?? this.originDevice,
       deleted: deleted ?? this.deleted,
+      fieldStamps: fieldStamps ?? this.fieldStamps,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1764,6 +1875,9 @@ class PeopleCompanion extends UpdateCompanion<PersonRow> {
     if (deleted.present) {
       map['deleted'] = Variable<bool>(deleted.value);
     }
+    if (fieldStamps.present) {
+      map['field_stamps'] = Variable<String>(fieldStamps.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1780,6 +1894,7 @@ class PeopleCompanion extends UpdateCompanion<PersonRow> {
           ..write('updatedAt: $updatedAt, ')
           ..write('originDevice: $originDevice, ')
           ..write('deleted: $deleted, ')
+          ..write('fieldStamps: $fieldStamps, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1895,6 +2010,18 @@ class $PaymentsTable extends Payments
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _fieldStampsMeta = const VerificationMeta(
+    'fieldStamps',
+  );
+  @override
+  late final GeneratedColumn<String> fieldStamps = GeneratedColumn<String>(
+    'field_stamps',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1906,6 +2033,7 @@ class $PaymentsTable extends Payments
     originDevice,
     deleted,
     fromComplete,
+    fieldStamps,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1989,6 +2117,15 @@ class $PaymentsTable extends Payments
         ),
       );
     }
+    if (data.containsKey('field_stamps')) {
+      context.handle(
+        _fieldStampsMeta,
+        fieldStamps.isAcceptableOrUnknown(
+          data['field_stamps']!,
+          _fieldStampsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2034,6 +2171,10 @@ class $PaymentsTable extends Payments
         DriftSqlType.bool,
         data['${effectivePrefix}from_complete'],
       )!,
+      fieldStamps: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}field_stamps'],
+      )!,
     );
   }
 
@@ -2058,8 +2199,13 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
   final bool deleted;
 
   /// (Esquema 3) Lo creó "Hecho" en la deuda para saldar lo que faltaba, y
-  /// "Deshacer" lo quita. Interno de este dispositivo.
+  /// "Deshacer" lo quita (`Payment.fromComplete`). **Se sincroniza** con el
+  /// resto del pago: cada vez que cambia se sella `updated_at` y `origin_device`.
   final bool fromComplete;
+
+  /// (Esquema 4) Sello de la última vez que cambió cada campo: JSON {campo: ms UTC}.
+  /// Lo escribe el repositorio al guardar; sirve para fusionar campo por campo.
+  final String fieldStamps;
   const PaymentRow({
     required this.id,
     required this.reminderId,
@@ -2070,6 +2216,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
     required this.originDevice,
     required this.deleted,
     required this.fromComplete,
+    required this.fieldStamps,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2083,6 +2230,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
     map['origin_device'] = Variable<String>(originDevice);
     map['deleted'] = Variable<bool>(deleted);
     map['from_complete'] = Variable<bool>(fromComplete);
+    map['field_stamps'] = Variable<String>(fieldStamps);
     return map;
   }
 
@@ -2097,6 +2245,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
       originDevice: Value(originDevice),
       deleted: Value(deleted),
       fromComplete: Value(fromComplete),
+      fieldStamps: Value(fieldStamps),
     );
   }
 
@@ -2115,6 +2264,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
       originDevice: serializer.fromJson<String>(json['originDevice']),
       deleted: serializer.fromJson<bool>(json['deleted']),
       fromComplete: serializer.fromJson<bool>(json['fromComplete']),
+      fieldStamps: serializer.fromJson<String>(json['fieldStamps']),
     );
   }
   @override
@@ -2130,6 +2280,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
       'originDevice': serializer.toJson<String>(originDevice),
       'deleted': serializer.toJson<bool>(deleted),
       'fromComplete': serializer.toJson<bool>(fromComplete),
+      'fieldStamps': serializer.toJson<String>(fieldStamps),
     };
   }
 
@@ -2143,6 +2294,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
     String? originDevice,
     bool? deleted,
     bool? fromComplete,
+    String? fieldStamps,
   }) => PaymentRow(
     id: id ?? this.id,
     reminderId: reminderId ?? this.reminderId,
@@ -2153,6 +2305,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
     originDevice: originDevice ?? this.originDevice,
     deleted: deleted ?? this.deleted,
     fromComplete: fromComplete ?? this.fromComplete,
+    fieldStamps: fieldStamps ?? this.fieldStamps,
   );
   PaymentRow copyWithCompanion(PaymentsCompanion data) {
     return PaymentRow(
@@ -2173,6 +2326,9 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
       fromComplete: data.fromComplete.present
           ? data.fromComplete.value
           : this.fromComplete,
+      fieldStamps: data.fieldStamps.present
+          ? data.fieldStamps.value
+          : this.fieldStamps,
     );
   }
 
@@ -2187,7 +2343,8 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
           ..write('updatedAt: $updatedAt, ')
           ..write('originDevice: $originDevice, ')
           ..write('deleted: $deleted, ')
-          ..write('fromComplete: $fromComplete')
+          ..write('fromComplete: $fromComplete, ')
+          ..write('fieldStamps: $fieldStamps')
           ..write(')'))
         .toString();
   }
@@ -2203,6 +2360,7 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
     originDevice,
     deleted,
     fromComplete,
+    fieldStamps,
   );
   @override
   bool operator ==(Object other) =>
@@ -2216,7 +2374,8 @@ class PaymentRow extends DataClass implements Insertable<PaymentRow> {
           other.updatedAt == this.updatedAt &&
           other.originDevice == this.originDevice &&
           other.deleted == this.deleted &&
-          other.fromComplete == this.fromComplete);
+          other.fromComplete == this.fromComplete &&
+          other.fieldStamps == this.fieldStamps);
 }
 
 class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
@@ -2229,6 +2388,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
   final Value<String> originDevice;
   final Value<bool> deleted;
   final Value<bool> fromComplete;
+  final Value<String> fieldStamps;
   final Value<int> rowid;
   const PaymentsCompanion({
     this.id = const Value.absent(),
@@ -2240,6 +2400,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
     this.originDevice = const Value.absent(),
     this.deleted = const Value.absent(),
     this.fromComplete = const Value.absent(),
+    this.fieldStamps = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PaymentsCompanion.insert({
@@ -2252,6 +2413,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
     this.originDevice = const Value.absent(),
     this.deleted = const Value.absent(),
     this.fromComplete = const Value.absent(),
+    this.fieldStamps = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        reminderId = Value(reminderId),
@@ -2268,6 +2430,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
     Expression<String>? originDevice,
     Expression<bool>? deleted,
     Expression<bool>? fromComplete,
+    Expression<String>? fieldStamps,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2280,6 +2443,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
       if (originDevice != null) 'origin_device': originDevice,
       if (deleted != null) 'deleted': deleted,
       if (fromComplete != null) 'from_complete': fromComplete,
+      if (fieldStamps != null) 'field_stamps': fieldStamps,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2294,6 +2458,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
     Value<String>? originDevice,
     Value<bool>? deleted,
     Value<bool>? fromComplete,
+    Value<String>? fieldStamps,
     Value<int>? rowid,
   }) {
     return PaymentsCompanion(
@@ -2306,6 +2471,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
       originDevice: originDevice ?? this.originDevice,
       deleted: deleted ?? this.deleted,
       fromComplete: fromComplete ?? this.fromComplete,
+      fieldStamps: fieldStamps ?? this.fieldStamps,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2340,6 +2506,9 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
     if (fromComplete.present) {
       map['from_complete'] = Variable<bool>(fromComplete.value);
     }
+    if (fieldStamps.present) {
+      map['field_stamps'] = Variable<String>(fieldStamps.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2358,6 +2527,7 @@ class PaymentsCompanion extends UpdateCompanion<PaymentRow> {
           ..write('originDevice: $originDevice, ')
           ..write('deleted: $deleted, ')
           ..write('fromComplete: $fromComplete, ')
+          ..write('fieldStamps: $fieldStamps, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3207,6 +3377,7 @@ typedef $$RemindersTableCreateCompanionBuilder = RemindersCompanion Function({
   Value<String?> spawnedFrom,
   Value<String?> anchorDue,
   Value<bool> anchorAllDay,
+  Value<String> fieldStamps,
   Value<int> rowid,
 });
 typedef $$RemindersTableUpdateCompanionBuilder = RemindersCompanion Function({
@@ -3234,6 +3405,7 @@ typedef $$RemindersTableUpdateCompanionBuilder = RemindersCompanion Function({
   Value<String?> spawnedFrom,
   Value<String?> anchorDue,
   Value<bool> anchorAllDay,
+  Value<String> fieldStamps,
   Value<int> rowid,
 });
 
@@ -3363,6 +3535,11 @@ class $$RemindersTableFilterComposer
 
   ColumnFilters<bool> get anchorAllDay => $composableBuilder(
     column: $table.anchorAllDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3495,6 +3672,11 @@ class $$RemindersTableOrderingComposer
     column: $table.anchorAllDay,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$RemindersTableAnnotationComposer
@@ -3597,6 +3779,11 @@ class $$RemindersTableAnnotationComposer
     column: $table.anchorAllDay,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
+    builder: (column) => column,
+  );
 }
 
 class $$RemindersTableTableManager
@@ -3654,6 +3841,7 @@ class $$RemindersTableTableManager
                 Value<String?> spawnedFrom = const Value.absent(),
                 Value<String?> anchorDue = const Value.absent(),
                 Value<bool> anchorAllDay = const Value.absent(),
+                Value<String> fieldStamps = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RemindersCompanion(
                 id: id,
@@ -3680,6 +3868,7 @@ class $$RemindersTableTableManager
                 spawnedFrom: spawnedFrom,
                 anchorDue: anchorDue,
                 anchorAllDay: anchorAllDay,
+                fieldStamps: fieldStamps,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3708,6 +3897,7 @@ class $$RemindersTableTableManager
                 Value<String?> spawnedFrom = const Value.absent(),
                 Value<String?> anchorDue = const Value.absent(),
                 Value<bool> anchorAllDay = const Value.absent(),
+                Value<String> fieldStamps = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RemindersCompanion.insert(
                 id: id,
@@ -3734,6 +3924,7 @@ class $$RemindersTableTableManager
                 spawnedFrom: spawnedFrom,
                 anchorDue: anchorDue,
                 anchorAllDay: anchorAllDay,
+                fieldStamps: fieldStamps,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -3778,6 +3969,7 @@ typedef $$PeopleTableCreateCompanionBuilder = PeopleCompanion Function({
   required int updatedAt,
   Value<String> originDevice,
   Value<bool> deleted,
+  Value<String> fieldStamps,
   Value<int> rowid,
 });
 typedef $$PeopleTableUpdateCompanionBuilder = PeopleCompanion Function({
@@ -3788,6 +3980,7 @@ typedef $$PeopleTableUpdateCompanionBuilder = PeopleCompanion Function({
   Value<int> updatedAt,
   Value<String> originDevice,
   Value<bool> deleted,
+  Value<String> fieldStamps,
   Value<int> rowid,
 });
 
@@ -3832,6 +4025,11 @@ class $$PeopleTableFilterComposer
 
   ColumnFilters<bool> get deleted => $composableBuilder(
     column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3879,6 +4077,11 @@ class $$PeopleTableOrderingComposer
     column: $table.deleted,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PeopleTableAnnotationComposer
@@ -3912,6 +4115,11 @@ class $$PeopleTableAnnotationComposer
 
   GeneratedColumn<bool> get deleted =>
       $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
+    builder: (column) => column,
+  );
 }
 
 class $$PeopleTableTableManager
@@ -3949,6 +4157,7 @@ class $$PeopleTableTableManager
                 Value<int> updatedAt = const Value.absent(),
                 Value<String> originDevice = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
+                Value<String> fieldStamps = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PeopleCompanion(
                 id: id,
@@ -3958,6 +4167,7 @@ class $$PeopleTableTableManager
                 updatedAt: updatedAt,
                 originDevice: originDevice,
                 deleted: deleted,
+                fieldStamps: fieldStamps,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3969,6 +4179,7 @@ class $$PeopleTableTableManager
                 required int updatedAt,
                 Value<String> originDevice = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
+                Value<String> fieldStamps = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PeopleCompanion.insert(
                 id: id,
@@ -3978,6 +4189,7 @@ class $$PeopleTableTableManager
                 updatedAt: updatedAt,
                 originDevice: originDevice,
                 deleted: deleted,
+                fieldStamps: fieldStamps,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -4021,6 +4233,7 @@ typedef $$PaymentsTableCreateCompanionBuilder = PaymentsCompanion Function({
   Value<String> originDevice,
   Value<bool> deleted,
   Value<bool> fromComplete,
+  Value<String> fieldStamps,
   Value<int> rowid,
 });
 typedef $$PaymentsTableUpdateCompanionBuilder = PaymentsCompanion Function({
@@ -4033,6 +4246,7 @@ typedef $$PaymentsTableUpdateCompanionBuilder = PaymentsCompanion Function({
   Value<String> originDevice,
   Value<bool> deleted,
   Value<bool> fromComplete,
+  Value<String> fieldStamps,
   Value<int> rowid,
 });
 
@@ -4087,6 +4301,11 @@ class $$PaymentsTableFilterComposer
 
   ColumnFilters<bool> get fromComplete => $composableBuilder(
     column: $table.fromComplete,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -4144,6 +4363,11 @@ class $$PaymentsTableOrderingComposer
     column: $table.fromComplete,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PaymentsTableAnnotationComposer
@@ -4189,6 +4413,11 @@ class $$PaymentsTableAnnotationComposer
     column: $table.fromComplete,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
+    builder: (column) => column,
+  );
 }
 
 class $$PaymentsTableTableManager
@@ -4231,6 +4460,7 @@ class $$PaymentsTableTableManager
                 Value<String> originDevice = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
                 Value<bool> fromComplete = const Value.absent(),
+                Value<String> fieldStamps = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PaymentsCompanion(
                 id: id,
@@ -4242,6 +4472,7 @@ class $$PaymentsTableTableManager
                 originDevice: originDevice,
                 deleted: deleted,
                 fromComplete: fromComplete,
+                fieldStamps: fieldStamps,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4255,6 +4486,7 @@ class $$PaymentsTableTableManager
                 Value<String> originDevice = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
                 Value<bool> fromComplete = const Value.absent(),
+                Value<String> fieldStamps = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PaymentsCompanion.insert(
                 id: id,
@@ -4266,6 +4498,7 @@ class $$PaymentsTableTableManager
                 originDevice: originDevice,
                 deleted: deleted,
                 fromComplete: fromComplete,
+                fieldStamps: fieldStamps,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

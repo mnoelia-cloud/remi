@@ -3,6 +3,7 @@ import '../domain/money.dart';
 import '../domain/recurrence.dart';
 import '../domain/repository.dart';
 import 'ids.dart';
+import 'sync_store.dart';
 import 'wall_clock.dart';
 
 /// Lo que la sincronización (fase 3) necesita además de [ReminderRepository]:
@@ -15,7 +16,8 @@ abstract interface class ReminderStore implements ReminderRepository {
 /// El repositorio completo de un dispositivo: recordatorios, dinero (personas
 /// y pagos) y preferencias locales. Lo implementan [DriftReminderRepository]
 /// (la base cifrada) e [InMemoryReminderRepository].
-abstract interface class RemiStore implements ReminderStore, MoneyRepository, SettingsStore {
+abstract interface class RemiStore
+    implements ReminderStore, MoneyRepository, SettingsStore, SyncStore {
   /// Todas las personas, incluidas las borradas (para la sincronización).
   Future<List<Person>> allPeopleIncludingDeleted();
 
@@ -119,8 +121,15 @@ class RepositoryRules {
       );
 
   /// Borrado lógico: queda como lápida para que la sincronización no lo reviva.
+  /// Se vacían los campos de contenido (título, notas, monto, persona): la lápida
+  /// viaja y queda en los respaldos sin datos personales. "Deshacer" guarda de
+  /// nuevo el recordatorio que tiene quien llama.
   Reminder tombstone(Reminder r) => r.copyWith(
         deleted: true,
+        title: '',
+        notes: '',
+        clearAmount: true,
+        clearPerson: true,
         updatedAt: stamp(),
         originDevice: deviceId,
       );
@@ -179,8 +188,8 @@ class RepositoryRules {
     );
   }
 
-  Person tombstonePerson(Person p) =>
-      p.copyWith(deleted: true, updatedAt: stamp(), originDevice: deviceId);
+  Person tombstonePerson(Person p) => p.copyWith(
+      deleted: true, name: '', phone: '', notes: '', updatedAt: stamp(), originDevice: deviceId);
 
   /// Una deuda (o lo que sea) que nombraba a una persona borrada.
   Reminder unlinkPerson(Reminder r) =>
@@ -200,7 +209,7 @@ class RepositoryRules {
   }
 
   Payment tombstonePayment(Payment p) =>
-      p.copyWith(deleted: true, updatedAt: stamp(), originDevice: deviceId);
+      p.copyWith(deleted: true, amountCents: 0, note: '', updatedAt: stamp(), originDevice: deviceId);
 
   /// El pago que registra "Hecho" en una deuda a la que le faltan [cents].
   Payment settlement(Reminder debt, int cents) => Payment(
@@ -229,6 +238,18 @@ class RepositoryRules {
   /// (sin agregar pagos). Una hecha no se reactiva sola al subirle el monto.
   bool paymentCompletes(Reminder r, int balance) =>
       isDebt(r) && r.isActive && (r.amountCents ?? 0) > 0 && balance == 0;
+
+  /// Tras fusionar con otro dispositivo, el saldo manda sobre el estado de la
+  /// deuda [r] (con [balance] ya calculado): una activa con monto y saldo cero
+  /// queda hecha; una hecha con saldo vuelve a activa solo si cambiaron sus pagos
+  /// ([paymentsChanged]; subirle el monto a una hecha no la reabre, igual que al
+  /// guardar). Devuelve la deuda corregida y sellada, o null si ya está bien.
+  Reminder? reconcileWithBalance(Reminder r, int balance, {required bool paymentsChanged}) {
+    if (!isDebt(r) || r.deleted || (r.amountCents ?? 0) <= 0) return null;
+    if (r.status == ReminderStatus.activo && balance == 0) return markDone(r);
+    if (r.status == ReminderStatus.hecho && balance > 0 && paymentsChanged) return reopen(r);
+    return null;
+  }
 
   /// Borrar un pago reabre la deuda [r] si estaba hecha y saldada, y deja de estarlo.
   bool paymentReopens(Reminder r, int balanceBefore, int balanceAfter) =>

@@ -22,9 +22,13 @@ import 'desktop/desktop_home.dart';
 import 'mobile/mobile_home.dart';
 import 'money/contact_links.dart';
 import 'remi_controller.dart';
+import 'sync/sync_controller.dart';
+import 'sync/sync_io.dart';
 import 'widgets/common.dart';
 
 export 'localization.dart';
+export 'sync/sync_controller.dart';
+export 'sync/sync_io.dart' show BackupFiles, FilePickerBackupFiles, PickedBackup, QrScanResult, QrScanStatus, QrScanner, scanQrWithCamera;
 
 class RemiHome extends StatefulWidget {
   const RemiHome({
@@ -37,7 +41,23 @@ class RemiHome extends StatefulWidget {
     this.settings,
     this.openReminder,
     this.openUrl,
+    this.sync,
+    this.backup,
+    this.qrScanner,
+    this.backupFiles,
   });
+
+  /// Sincronización y emparejamiento (fase 3). Sin esto, Ajustes muestra un aviso.
+  final SyncController? sync;
+
+  /// Crear y restaurar el respaldo (fase 3). Sin esto, Ajustes muestra un aviso.
+  final BackupController? backup;
+
+  /// Escáner de QR del celular; por omisión, la cámara (mobile_scanner).
+  final QrScanner? qrScanner;
+
+  /// Guardar y abrir el `.remibak`; por omisión, file_picker.
+  final BackupFiles? backupFiles;
 
   /// Única fuente de datos de la interfaz.
   final ReminderRepository repository;
@@ -85,6 +105,10 @@ class _RemiHomeState extends State<RemiHome> {
     money: widget.money,
     settings: widget.settings,
     openUrl: widget.openUrl ?? openContactLink,
+    sync: widget.sync,
+    backup: widget.backup,
+    scanner: widget.qrScanner,
+    files: widget.backupFiles,
   )..start();
 
   void _listenOpens() {
@@ -114,6 +138,11 @@ class _RemiHomeState extends State<RemiHome> {
       _controller = _create();
     } else {
       _controller.openUrl = widget.openUrl ?? openContactLink;
+      _controller
+        ..sync = widget.sync
+        ..backup = widget.backup
+        ..scanner = widget.qrScanner ?? scanQrWithCamera
+        ..files = widget.backupFiles ?? const FilePickerBackupFiles();
       final lockChanged = (old.onLock == null) != (widget.onLock == null);
       _controller
         ..clock = widget.clock ?? DateTime.now

@@ -15,10 +15,12 @@ import '../domain/money.dart';
 import '../domain/repository.dart';
 import '../notify/notify.dart';
 import '../security/security.dart';
+import '../sync/sync_service.dart';
 import '../theme/remi_theme.dart';
 import '../theme/tokens.dart';
 import '../ui/remi_controller.dart' show UrlOpener;
 import '../ui/remi_home.dart';
+import 'sync_wiring.dart';
 
 /// Abre el repositorio con la clave de la base que entrega LockGate.
 typedef OpenRepository = Future<ReminderRepository> Function(List<int> dbKey);
@@ -37,6 +39,7 @@ Future<RemiStore> openDeviceRepository(List<int> dbKey, {String? path}) async {
   try {
     final deviceId = await db.ensureThisDevice(
       platform: kIsWeb ? 'web' : Platform.operatingSystem,
+      name: kIsWeb ? '' : (Platform.isWindows ? 'PC' : 'Celular'),
     );
     return DriftReminderRepository(db, deviceId: deviceId, localTimeZone: () => zone);
   } catch (_) {
@@ -228,6 +231,11 @@ class _UnlockedSessionState extends State<UnlockedSession> {
   StreamSubscription<List<Reminder>>? _activeSub;
   StreamSubscription<NotificationAction>? _actionSub;
 
+  /// Sincronización y respaldo: solo con la base real (Drift).
+  SyncService? _syncService;
+  SyncUiController? _syncUi;
+  BackupUiController? _backupUi;
+
   /// Los permisos de Android se piden una vez por ejecución, ya con el PIN creado.
   static bool _askedPermissions = false;
 
@@ -252,8 +260,30 @@ class _UnlockedSessionState extends State<UnlockedSession> {
       widget.shell?.onQuit = repo.close;
       setState(() => _repo = repo);
       unawaited(_askAndroidPermissions());
+      unawaited(_startSync(repo));
     } catch (e) {
       if (mounted) setState(() => _error = e);
+    }
+  }
+
+  /// Crea la sincronización con la base real. Si algo falla (p. ej. en pruebas
+  /// sin almacenamiento seguro), Remi sigue sin esa sección.
+  Future<void> _startSync(ReminderRepository repo) async {
+    if (repo is! DriftReminderRepository) return;
+    try {
+      const secure = FlutterSecureStore();
+      // Copia: LockGate pone en ceros la clave original al bloquear.
+      final keys = await DeviceKeys.loadOrCreate(secure, wrapKey: List<int>.of(widget.dbKey));
+      if (!mounted || _disposed) return;
+      final devices = DriftDevicesStore(repo.db);
+      final service = SyncService(store: repo, keys: keys, devices: devices, addressStore: FileAddressStore.inAppSupportDir());
+      _syncService = service;
+      // Los cambios que llegan pasan por watchActive, que reprograma los avisos.
+      _syncUi = SyncUiController(service, devices, isHost: !kIsWeb && Platform.isWindows);
+      _backupUi = BackupUiController(repo);
+      setState(() {});
+    } catch (_) {
+      // Sin sincronización; el resto de Remi no depende de ella.
     }
   }
 
@@ -340,13 +370,16 @@ class _UnlockedSessionState extends State<UnlockedSession> {
   void dispose() {
     _disposed = true;
     _openReminder.close();
+    _syncUi?.dispose();
+    final sync = _syncService;
+    final syncClosed = sync?.dispose() ?? Future<void>.value();
     _activeSub?.cancel();
     _actionSub?.cancel();
     widget.shell?.onQuit = null;
     final repo = _repo;
     if (repo != null) {
       // Una acción a medio aplicar termina antes de cerrar la base.
-      unawaited(Future.wait(List.of(_inFlight)).whenComplete(repo.close));
+      unawaited(Future.wait([...List.of(_inFlight), syncClosed]).whenComplete(repo.close));
     }
     super.dispose();
   }
@@ -365,6 +398,8 @@ class _UnlockedSessionState extends State<UnlockedSession> {
         clock: widget.clock,
         openUrl: widget.openUrl,
         onLock: widget.lockNow,
+        sync: _syncUi,
+        backup: _backupUi,
       );
     }
     final error = _error;

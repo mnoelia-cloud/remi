@@ -403,7 +403,8 @@ void moneyContract(String name, StoreFactory create) {
         expect(await balanceOf('carla'), 20000);
         final pays = await repo.watchPayments(reminderId: 'carla').first;
         expect([for (final p in pays) p.amountCents], [10000]);
-        final tomb = (await repo.allPaymentsIncludingDeleted()).firstWhere((p) => p.amountCents == 20000);
+        final tomb = (await repo.allPaymentsIncludingDeleted()).firstWhere((p) => p.deleted);
+        expect(tomb.amountCents, 0, reason: 'la lápida no guarda el monto');
         expect(tomb.deleted, isTrue);
         expect(tomb.updatedAt, utcMs(now));
       });

@@ -234,7 +234,7 @@ void main() {
     await pumpRealIo(tester, rounds: 10);
     final db = await pumpFuture(tester, openRemiDatabase(key: dbKey, path: dbPath), realIo: true);
     final v3 = await pumpFuture(tester, db.customSelect('PRAGMA user_version').getSingle(), realIo: true);
-    expect(v3.data.values.single, 3);
+    expect(v3.data.values.single, 4);
     final repo = DriftReminderRepository(db, deviceId: 'prueba');
     expect(await pumpFuture(tester, repo.readSetting(kSettingHideAmounts), realIo: true), 'no');
     final pays = await pumpFuture(tester, repo.watchPayments(reminderId: 'd-carla').first, realIo: true);

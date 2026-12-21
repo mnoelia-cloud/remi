@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:remi/app/remi_app.dart';
 import 'package:remi/data/data.dart';
+import 'package:remi/data/sync_store.dart';
 import 'package:remi/domain/models.dart';
 import 'package:remi/domain/money.dart';
 import 'package:remi/domain/repository.dart';
@@ -337,6 +338,30 @@ class VaultSession implements RemiStore {
   Future<void> writeSetting(String key, String value) async {
     _check('writeSetting:$key=$value');
     return _store.writeSetting(key, value);
+  }
+
+  @override
+  Future<Map<String, int>> versionVector() async {
+    _check('versionVector');
+    return _store.versionVector();
+  }
+
+  @override
+  Future<List<SyncRow>> rowsNewerThan(Map<String, int> vector) async {
+    _check('rowsNewerThan');
+    return _store.rowsNewerThan(vector);
+  }
+
+  @override
+  Future<SyncApplyResult> applyRows(List<SyncRow> rows) async {
+    _check('applyRows');
+    return _store.applyRows(rows);
+  }
+
+  @override
+  Future<List<SyncRow>> exportAll() async {
+    _check('exportAll');
+    return _store.exportAll();
   }
 
   @override

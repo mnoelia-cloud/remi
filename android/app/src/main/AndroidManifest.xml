@@ -14,6 +14,22 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <!-- Sincronización (fase 3). Remi nunca sale a internet: INTERNET solo
+         sirve para abrir sockets TCP/UDP en la red local (Android lo exige
+         también para eso). El código rechaza direcciones que no sean de red
+         privada. Los otros tres permisos son para mDNS (ver el celular y la
+         PC en el Wi-Fi). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+    <!-- Cámara para leer el QR de emparejamiento (mobile_scanner). Sin cámara
+         o sin autofoco Remi sigue instalándose: se empareja a mano. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Solo la usaban datatransport y la descarga de modelos de ML Kit
+         (el modelo va incluido). Remi no la necesita. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <!-- Sin copias: allowBackup="false" y, además, reglas que excluyen todo
          de la nube y de la transferencia a otro celular (Android 12+:
          dataExtractionRules; Android 11 o anterior: fullBackupContent). -->
@@ -66,6 +82,29 @@
         <receiver
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
+        <!-- Sin telemetría: ML Kit (mobile_scanner) trae google datatransport,
+             que enviaría estadísticas de uso a Google ahora que existe
+             INTERNET. Se quita el descubrimiento del backend (sin backend no
+             hay a dónde enviar) y su planificador. El escáner sigue
+             funcionando: MlKitComponentDiscoveryService y MlKitInitProvider
+             NO se tocan, registran el detector de códigos. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+            tools:node="remove" />
+        <receiver
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+            tools:node="remove" />
+        <!-- Firebase no es dependencia de Remi; por si algún AAR lo arrastra. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            tools:node="remove" />
+        <service
+            android:name="com.google.firebase.components.ComponentDiscoveryService"
+            tools:node="remove" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -17,7 +17,8 @@ Person personFromRow(PersonRow row) => Person(
 
 /// `Person` → fila completa. Una persona sin `updatedAt` se guarda con 0 (no
 /// pasa en el repositorio, que siempre la sella).
-PeopleCompanion personToCompanion(Person p) => PeopleCompanion(
+PeopleCompanion personToCompanion(Person p, {String? fieldStamps}) => PeopleCompanion(
+      fieldStamps: fieldStamps == null ? const Value.absent() : Value(fieldStamps),
       id: Value(p.id),
       name: Value(p.name),
       phone: Value(p.phone),
@@ -41,7 +42,8 @@ Payment paymentFromRow(PaymentRow row) => Payment(
     );
 
 /// `Payment` → fila completa (con `from_complete`, que se sincroniza).
-PaymentsCompanion paymentToCompanion(Payment p) => PaymentsCompanion(
+PaymentsCompanion paymentToCompanion(Payment p, {String? fieldStamps}) => PaymentsCompanion(
+      fieldStamps: fieldStamps == null ? const Value.absent() : Value(fieldStamps),
       id: Value(p.id),
       reminderId: Value(p.reminderId),
       amountCents: Value(p.amountCents),

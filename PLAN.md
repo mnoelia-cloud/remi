@@ -294,9 +294,107 @@ Termina cuando, en la PC y en el S25:
     - Personas y Pagos tienen sellos y borrado lógico.
   - **Prueba inestable:** `money_encrypted_db_flow_test.dart` falló una vez con la PC muy cargada; sola y en la corrida siguiente pasó.
 
+## Fase 3 · Sincronización y respaldo (terminada, falta probar a mano)
+
+Termina cuando la PC y el S25 se emparejan por QR, se sincronizan por el Wi-Fi de casa con cambios cifrados de punta a punta y el respaldo cifrado se puede crear y restaurar. Todo con pruebas que pasen y la revisión de reviewer sin hallazgos graves.
+
+### Decisiones de la persona (21 dic 2026)
+- **Emparejar:** la PC muestra un **QR** y el S25 lo escanea con la cámara. Los dos muestran un código corto de 4 dígitos para confirmar que coinciden.
+- **Cuándo sincroniza:** **solo a mano**, con el botón "Sincronizar ahora" (en Ajustes, en cualquiera de los dos). Nada de segundo plano ni temporizadores. Para que la PC reciba, debe tener Remi abierto y desbloqueado.
+- **Fuera de casa:** nada. Cada dispositivo trabaja solo y guarda sus cambios; se unen la próxima vez que se sincronicen. Sin internet, sin servidores, sin redes de confianza extra.
+- **Respaldo:** archivo **`.remibak`** que la persona guarda donde quiera (carpeta, pendrive, lo que sea), con una **contraseña propia**, distinta del PIN, que escribe al crear y al restaurar. Si la pierde, no hay forma de recuperarlo, y la app lo dice antes de crear el respaldo.
+- Ya fijado en el plan: solo red local, X25519, mDNS, gana el cambio más reciente campo por campo, solo redes privadas, Argon2id + AES-256-GCM.
+
+### Diseño
+
+**Qué se sincroniza:** recordatorios, personas y pagos (con borrado lógico: un borrado es un cambio más). **No** se sincronizan `local_settings` (el ojito, etc.) ni los dispositivos propios. `Payment.fromComplete` viaja junto con el pago.
+
+**Fusión campo por campo.** Hoy cada fila tiene un solo `updatedAt`. Para que gane el cambio más reciente *por campo*, cada fila guarda `field_stamps`: un JSON `{campo: milisegundos}` con el sello de la última vez que se cambió ese campo (más `originDevice`). Al guardar, el repositorio sella solo los campos que cambiaron. Al fusionar, para cada campo gana el sello mayor; en empate gana el `originDevice` con id mayor (determinista en ambos lados). `deleted` es un campo más: borrar y editar se resuelven por sello, y un borrado más nuevo gana. La fusión es una función pura, commutativa e idempotente (`mergeRows`).
+- Cuidado con el reloj: se acepta un sello como máximo 5 minutos en el futuro respecto del reloj local; más allá se recorta (un reloj mal puesto no debe ganar para siempre).
+- Un pago o recordatorio que llega para una deuda inexistente se guarda igual (se completa cuando llegue el otro lado); la UI ignora huérfanos.
+- Tras fusionar, hay que reprogramar avisos y recalcular saldos (el estado de una deuda se deriva de sus pagos; no se sincroniza como verdad aparte salvo que el campo haya cambiado: si el estado fusionado contradice el saldo, manda el saldo).
+
+**Emparejamiento (QR).**
+1. Cada dispositivo tiene un par X25519 estático (clave privada guardada con `SecureStore`, nunca sale; pública en `devices.publicKey`).
+2. En la PC (desbloqueada), Ajustes → "Emparejar celular": abre el servidor de emparejamiento y muestra un QR con `{v:1, id, nombre, pub, secreto (16 bytes aleatorios, de un solo uso, vence en 2 min), direcciones privadas, puerto}`.
+3. El S25 escanea, se conecta por TCP a esa dirección y hace el apretón de manos con el secreto mezclado en la derivación (HKDF-SHA256 sobre X25519 efímero-estático). Un tercero en la red que no vio el QR no puede completarlo.
+4. Los dos muestran el mismo código de 4 dígitos derivado de la sesión; la persona confirma en ambos. Recién entonces cada uno guarda la clave pública del otro en `devices`.
+5. Desemparejar: borra el dispositivo del otro lado; ya no se acepta su clave.
+
+**Sincronizar.**
+1. La PC, mientras Remi esté abierto y desbloqueado y la persona haya activado "Aceptar sincronización", escucha en un puerto y anuncia por **mDNS** (`_remi-sync._tcp`, sin datos personales: solo un identificador aleatorio que rota). El S25 busca por mDNS; si no aparece, prueba la última dirección guardada.
+2. Apretón de manos con claves estáticas de los dos (X25519 + efímeras, HKDF), canal de mensajes con **AES-256-GCM** (nonce por contador, dirección separada) y verificación de que la clave del otro es la emparejada. Todo se descarta y se corta ante cualquier fallo: sin reintentos infinitos.
+3. Intercambio: cada lado manda su "vector" (último sello visto por dispositivo) y luego solo las filas más nuevas; se fusiona con `mergeRows`; ambos terminan iguales. Tamaño máximo por mensaje y por sesión, tiempo de espera, y todo en transacción: si algo falla a mitad, no se guarda nada.
+4. **Solo redes privadas:** se rechaza conectar o aceptar fuera de 10/8, 172.16/12, 192.168/16, 169.254/16 (y `fc00::/7`, `fe80::/10`). Nada de internet.
+5. Resultado en la UI: "Sincronizado: 3 cambios enviados, 5 recibidos", o un error en español sin datos sensibles. Nunca se escriben títulos, montos ni claves en los registros.
+
+**Respaldo (`.remibak`).** Formato: cabecera con magia `REMIBAK1`, versión, parámetros de Argon2id (64 MiB, t=3, p=4, sal de 16 bytes), nonce y luego AES-256-GCM sobre el contenido (JSON comprimido con `dart:io` gzip de recordatorios, personas, pagos y sus sellos; sin `local_settings` ni claves). La cabecera va como dato autenticado (AAD). Restaurar siempre **fusiona** con `mergeRows` (no pisa lo más nuevo); no hay modo "reemplazar todo". Contraseña mínima de 10 caracteres. Contraseña equivocada o archivo alterado: error claro y no se toca nada.
+
+### Contrato nuevo (escrito por el líder, dueño security-sync-engineer salvo lo indicado)
+- `lib/sync/merge.dart` (**data-engineer**, porque toca los modelos): `const kSyncFields`, `SyncRow` (id, tipo de fila, `Map<String,Object?> fields`, `Map<String,int> stamps`, `originDevice`), `SyncRow mergeRows(SyncRow a, SyncRow b, {DateTime now})`.
+- `lib/data/sync_store.dart` (**data-engineer**): `abstract interface class SyncStore { Future<Map<String,int>> versionVector(); Future<List<SyncRow>> rowsNewerThan(Map<String,int> vector); Future<SyncApplyResult> applyRows(List<SyncRow> rows); Future<List<SyncRow>> exportAll(); }`. `RemiStore` lo implementa en `DriftReminderRepository` e `InMemoryReminderRepository`. `applyRows` fusiona y guarda en una sola transacción y notifica los `watch`.
+- Esquema 4: columna `field_stamps` (texto JSON, `'{}'` por defecto) en `reminders`, `people` y `payments`; migración 3→4 que rellena todos los campos con el `updated_at` actual de la fila; prueba de 3 a 4.
+- `lib/sync/pairing.dart`: `PairingOffer` (el contenido del QR, con `toQrString`/`fromQrString` y vencimiento), `PairingSession`, `PairedDevice`, `DeviceKeys` (par X25519 propio).
+- `lib/sync/protocol.dart`: apretón de manos, canal cifrado y mensajes (`SyncMessage`).
+- `lib/sync/network.dart`: `isPrivateAddress(InternetAddress)`, descubrimiento mDNS (`SyncDiscovery`), servidor (`SyncServer`) y cliente (`SyncClient`) sobre `dart:io`.
+- `lib/sync/sync_service.dart`: `SyncService({required SyncStore store, required DeviceKeys keys, required DevicesStore devices})` con `Future<SyncReport> syncNow()`, `startListening()`, `stopListening()`, `Future<PairingOffer> startPairing()`, `Future<PairedDevice> pairWith(PairingOffer, {required Future<bool> Function(String code) confirm})`, `unpair(id)`.
+- `lib/sync/backup.dart`: `Future<List<int>> createBackup(SyncStore store, String password)` y `Future<RestoreReport> restoreBackup(SyncStore store, List<int> bytes, String password)`.
+- UI (**ui-builder**): en Ajustes, sección "Sincronización" (estado, "Emparejar", "Sincronizar ahora", "Aceptar sincronización", lista de dispositivos con "Desemparejar") y sección "Respaldo" (Crear respaldo, Restaurar). Se usan interfaces `SyncController` y `BackupController` definidas en `lib/ui/` y que el líder conecta con `SyncService`/`backup.dart`.
+
+### Paquetes (todos gratuitos, sin internet; los agrega el líder antes de empezar)
+`qr_flutter` (dibujar el QR), `mobile_scanner` (cámara; en Android con el modelo incluido, sin descargas), `multicast_dns` (mDNS en Dart puro), `file_picker` (elegir dónde guardar y abrir el `.remibak`). Permiso `CAMERA` y `CHANGE_WIFI_MULTICAST_STATE`/`INTERNET` (necesario para sockets locales) en el manifiesto de Android: **notifications-engineer**.
+
+### Tareas por agente (de a uno, en este orden)
+1. **data-engineer**
+   - Esquema 4 con `field_stamps`, sellado por campo al guardar y migración.
+   - `lib/sync/merge.dart` y `SyncStore` en los dos repositorios, con las reglas de arriba (sello futuro recortado, borrado, huérfanos, saldo manda).
+   - Pruebas: commutatividad, idempotencia, conflictos campo por campo, borrado vs edición, dos repositorios en memoria que convergen, migración 3→4, base cifrada.
+2. **security-sync-engineer**
+   - `DeviceKeys` y su almacenamiento, `pairing.dart`, `protocol.dart` (con vectores de prueba propios), `network.dart`, `sync_service.dart`, `backup.dart`.
+   - Pruebas en `test/sync/`: apretón de manos correcto, secreto equivocado, QR vencido, clave de dispositivo no emparejado, mensaje alterado o repetido, límite de tamaño, `isPrivateAddress`, sincronizar dos repositorios por sockets en `127.0.0.1` (la prueba de dirección pública se hace con la función pura), respaldo ida y vuelta, contraseña mala, archivo alterado, restaurar por fusión y por reemplazo.
+3. **notifications-engineer**
+   - Manifiesto de Android: `CAMERA`, `INTERNET`, `CHANGE_WIFI_MULTICAST_STATE`, y que la cámara sea opcional (`uses-feature required=false`). En Windows, comprobar que el cortafuegos pregunta una sola vez y qué puerto usa (informar; no cambiar reglas de Windows).
+   - Que `reschedule` se vuelva a llamar tras sincronizar (el líder lo une).
+4. **ui-builder**: pantallas de Sincronización y Respaldo (QR, escáner, confirmar código, estados y errores en español), con `SyncController`/`BackupController` falsos. Pruebas de widgets.
+5. **líder**: agrega paquetes, une todo en `lib/app/` y `main.dart` (tras sincronizar, reprograma avisos), compila, instala.
+6. **qa-tester**: flujos en `test/flows/` con dos `RemiApp` y dobles de red: emparejar, sincronizar edición en cada lado, borrar en uno y editar en otro, deudas con pagos en los dos, restaurar un respaldo, contraseña mala.
+7. **reviewer** (Opus): criptografía del protocolo y del respaldo, que nada salga de la red privada, datos sensibles en registros, qué pasa con un dispositivo robado (desemparejar), reloj adelantado, y el costo $0.
+8. Correcciones, de a uno.
+
+
+### Estado (21 dic 2026)
+- Todos los agentes y una ronda de correcciones de reviewer terminados: **1055 pruebas pasan** y `flutter analyze` sin problemas. Base en el **esquema 4** (`field_stamps` por fila, migración 3→4 idempotente).
+- **Qué quedó:**
+  - Fusión campo por campo (`mergeRows`: pura, commutativa e idempotente; sellos más de 5 min en el futuro se recortan al recibir y al enviar). `SyncStore` en los dos repositorios.
+  - **`rowsNewerThan` devuelve siempre todo** (el vector de versiones mezclaba relojes y perdía cambios): para los datos de una persona es suficiente y aplicar es idempotente. `versionVector()` es solo informativo.
+  - Las lápidas vacían el contenido (título, notas, montos, nombres) y no viajan ni quedan en los respaldos.
+  - Emparejamiento por QR (X25519, secreto de un solo uso mezclado en HKDF, código de 4 dígitos), canal AES-256-GCM con contador, solo redes privadas, mDNS con etiqueta aleatoria (respondedor propio: `multicast_dns` solo consulta). Puerto TCP 47821 (o uno libre).
+  - La semilla X25519 se guarda cifrada con una clave derivada de la clave de la base (la PC ya no depende solo de DPAPI). Las últimas direcciones van en un archivo propio (`remi_sync_addresses.json`), no en el archivo DPAPI de seguridad.
+  - Respaldo `.remibak` (Argon2id estándar obligatorio al restaurar, AAD en toda la cabecera, topes de 64 MiB de archivo y 32 MiB descomprimido). Restaurar solo fusiona.
+  - Pantallas: sección Sincronización y Respaldo en Ajustes (celular) y cuadro en la barra lateral (PC).
+  - **ML Kit (escáner):** se quitaron del manifiesto los componentes de telemetría de `datatransport` y de Firebase, y `ACCESS_NETWORK_STATE`; `INTERNET` queda solo para sockets locales.
+- **Pendiente:**
+  - **Compilar el APK y revisar el manifiesto fusionado** (`build\app\intermediates\merged_manifests\release\...`): no debe tener `datatransport` ni `firebase`, y sí `MlKitComponentDiscoveryService`.
+  - **Pruebas a mano:** cámara real del S25 (permiso, QR de la PC), mDNS real entre PC y S25, aviso del cortafuegos de Windows (contestar solo "Redes privadas"), selector de archivos para el `.remibak` en la PC y el S25, avisos reprogramados tras sincronizar, PC bloqueada no sincroniza, desemparejar en los dos lados.
+  - Aviso en la interfaz: ante un robo hay que desemparejar en el otro equipo; "Aceptar sincronización" es solo para el Wi-Fi de casa.
+  - Un emparejamiento cortado entre los dos `confirm` puede dejar a un lado emparejado y al otro no: se arregla emparejando de nuevo.
+  - Reloj del dispositivo con más de 5 min de desfase: los valores convergen, pero los sellos quedan distintos hasta que se acerquen.
+  - Fase 4: plan de pagos desde una foto (ver notas del ejemplo real).
+
 ## Fases siguientes (resumen)
-3. **Sincronización y respaldo:** emparejar por QR (X25519), mDNS, cambios campo por campo (gana el más reciente), solo en redes privadas; respaldo cifrado (Argon2id + AES-256-GCM).
-4. **Comodidad:** escritura rápida por reglas (sin IA de pago), atajos de PC (Ctrl+N, Ctrl+K, Ctrl+Alt+R), calendario, medicinas, documentos, prestados, widget del S25, sugerencias.
+3. **Sincronización y respaldo (hecha):** emparejar por QR (X25519), mDNS, cambios campo por campo (gana el más reciente), solo en redes privadas; respaldo cifrado (Argon2id + AES-256-GCM).
+4. **Comodidad:** **plan de pagos desde una foto** (OCR local en el S25 con ML Kit, reglas propias que sacan cuotas, fechas y montos, tabla para revisar y corregir antes de crear una "Debo" por cuota o una factura mensual con fecha de fin; la foto no se guarda; la persona aporta fotos de ejemplo para ajustar las reglas; en la PC llega por sincronización), escritura rápida por reglas (sin IA de pago), atajos de PC (Ctrl+N, Ctrl+K, Ctrl+Alt+R), calendario, medicinas, documentos, prestados, widget del S25, sugerencias.
+
+
+### Plan de pagos desde una foto: notas del ejemplo real (21 dic 2026)
+La foto de ejemplo es una tabla de préstamo de 18 cuotas con cabecera (año, socio, monto del préstamo, fecha del préstamo, tasa) y columnas N.º de cuota, Capital, Interés, Cuota, Fecha y Firma. Lo que hay que resolver:
+- **Foto girada 90° y con sombras:** probar la orientación antes de leer y agrupar las palabras en filas por la posición vertical de cada una (cajas del OCR), no por el orden en que el OCR las devuelve.
+- **Números en formato argentino** (`1.234.567,00`, `45.678,90`): miles con punto y decimales con coma.
+- **Qué monto se crea:** la columna **Cuota**, no Capital. Las cuotas **bajan** cada mes (capital fijo e interés decreciente), así que son cuotas distintas y no una factura repetida: una "Debo" por cuota. La fila **total** no es una cuota.
+- **Fechas solo con el mes** ("DICIEMBRE", "ENERO"): sin día ni año. Se deduce el año contando desde la primera cuota (diciembre de 2026, enero pasa a 2027...) y se propone el día de la fecha del préstamo (aquí el 20), que la persona puede cambiar para todas a la vez.
+- **Control contra errores de OCR:** por fila, capital + interés = cuota; la suma de las cuotas = la fila total; la suma del capital = el monto del préstamo. Una fila que no cuadra se marca en rojo para corregirla a mano antes de guardar.
+- **Quién debe a quién y la moneda** no vienen en la foto: se preguntan en la pantalla de revisión (por omisión "Debo" y ARS), junto con la persona.
+- Se descartan el nombre de la persona y los datos de la cabecera salvo el monto, la fecha y la tasa; la foto no se guarda.
 
 ## Riesgos a cuidar desde ya
 - Samsung duerme las apps: guía para permitir notificaciones, "Alarmas y recordatorios" y batería "Sin restricciones"; reprogramar al reiniciar.

@@ -669,7 +669,13 @@ void main() {
 
       await tester.tap(find.byTooltip('Cerrar').last);
       await settle(tester);
-      await tester.tap(find.bySemanticsLabel(RegExp(r'^Deudas: ')));
+      // La barra lateral se desplaza: al tocar "Personas" (ahora más abajo, por
+      // el botón de Sincronización) quedó corrida y las tarjetas están debajo
+      // de la barra superior. Hay que volver a mostrarla.
+      final deudas = find.bySemanticsLabel(RegExp(r'^Deudas: '));
+      await tester.ensureVisible(deudas);
+      await settle(tester);
+      await tester.tap(deudas);
       await settle(tester);
       expect(find.bySemanticsLabel('Sin persona, 1'), findsOneWidget);
       await tapText(tester, 'Lucía me debe');

@@ -38,7 +38,14 @@ Reminder reminderFromRow(ReminderRow row) {
 
 /// `Reminder` → fila completa para insertar o actualizar. [spawnedFrom] solo se
 /// escribe si se pasa (al crear el siguiente con "Hecho"); si no, se conserva.
-RemindersCompanion reminderToCompanion(Reminder r, {String? spawnedFrom}) {
+/// [fieldStamps] (JSON) se escribe si se pasa; la fusión de la sincronización
+/// siempre lo pasa, y [spawnedFromValue] fija ese vínculo incluso a null.
+RemindersCompanion reminderToCompanion(
+  Reminder r, {
+  String? spawnedFrom,
+  Value<String?>? spawnedFromValue,
+  String? fieldStamps,
+}) {
   final offsets = r.alertOffsetsMinutes;
   final until = r.repeat.until;
   final anchor = r.anchorDue;
@@ -64,7 +71,8 @@ RemindersCompanion reminderToCompanion(Reminder r, {String? spawnedFrom}) {
     updatedAt: Value(r.updatedAt.millisecondsSinceEpoch),
     originDevice: Value(r.originDevice),
     deleted: Value(r.deleted),
-    spawnedFrom: spawnedFrom == null ? const Value.absent() : Value(spawnedFrom),
+    spawnedFrom: spawnedFromValue ?? (spawnedFrom == null ? const Value.absent() : Value(spawnedFrom)),
+    fieldStamps: fieldStamps == null ? const Value.absent() : Value(fieldStamps),
     anchorDue: Value(anchor == null ? null : formatWallClock(anchor)),
     anchorAllDay: Value(anchor != null && r.anchorAllDay),
   );

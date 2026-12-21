@@ -195,7 +195,7 @@ void main() {
       expect(pays.single.amountCents, 10000);
       expect(balanceCents(d, pays), 20000);
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 3);
+      expect(version.data.values.single, 4);
 
       // Lo nuevo funciona sobre la base migrada.
       expect(await repo.readSetting(kSettingHideAmounts), isNull);
@@ -241,7 +241,7 @@ void main() {
         repo = DriftReminderRepository(db, deviceId: 'pc');
         expect((await repo.byId('v'))!.title, 'De antes');
         final v = await db.customSelect('PRAGMA user_version').getSingle();
-        expect(v.data.values.single, 3);
+        expect(v.data.values.single, 4);
         await repo.writeSetting(kSettingHideAmounts, 'si');
         expect(await repo.readSetting(kSettingHideAmounts), 'si');
         await repo.save(debt('d', amount: 1000));
@@ -306,7 +306,7 @@ void main() {
       await repo.save(postponeOccurrence(old, DateTime(2026, 12, 13, 9)));
       expect((await repo.byId('v'))!.anchorDue, DateTime(2026, 12, 13, 8));
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 3);
+      expect(version.data.values.single, 4);
       expect(await repo.readSetting(kSettingHideAmounts), isNull);
       await repo.close();
     } finally {

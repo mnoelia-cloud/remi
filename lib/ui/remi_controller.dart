@@ -11,6 +11,8 @@ import '../domain/money.dart';
 import '../domain/postpone.dart';
 import '../domain/repository.dart';
 import 'format.dart';
+import 'sync/sync_controller.dart';
+import 'sync/sync_io.dart';
 import 'views.dart';
 
 /// Abre un enlace en otra app (WhatsApp, SMS). Devuelve false si no se pudo.
@@ -26,7 +28,25 @@ class RemiController extends ChangeNotifier {
     this.money,
     this.settings,
     this.openUrl,
-  }) : clock = clock ?? DateTime.now;
+    this.sync,
+    this.backup,
+    QrScanner? scanner,
+    BackupFiles? files,
+  }) : clock = clock ?? DateTime.now,
+       scanner = scanner ?? scanQrWithCamera,
+       files = files ?? const FilePickerBackupFiles();
+
+  /// Sincronización (fase 3). Null = Ajustes muestra un aviso.
+  SyncController? sync;
+
+  /// Respaldo (fase 3). Null = Ajustes muestra un aviso.
+  BackupController? backup;
+
+  /// Escáner de QR (el celular); por omisión, la cámara.
+  QrScanner scanner;
+
+  /// Guardar y abrir el `.remibak`; por omisión, `file_picker`.
+  BackupFiles files;
 
   /// Nombre de una persona a partir de `Reminder.personId`, si no hay [money]
   /// (con [money] se busca entre las personas). Null o vacío = sin "Persona".

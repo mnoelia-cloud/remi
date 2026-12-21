@@ -20,6 +20,7 @@ class DesktopSidebar extends StatelessWidget {
     this.compact = false,
     this.pictureHeight = 88,
     this.onPeople,
+    this.onSync,
   });
 
   final HomeView view;
@@ -34,6 +35,9 @@ class DesktopSidebar extends StatelessWidget {
 
   /// Abre Personas. Null = sin el botón (no hay Dinero).
   final VoidCallback? onPeople;
+
+  /// Abre Sincronización y respaldo. Null = sin el botón.
+  final VoidCallback? onSync;
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +101,10 @@ class DesktopSidebar extends StatelessWidget {
       if (onPeople != null) ...[
         const SizedBox(height: 6),
         _PeopleButton(onTap: onPeople!),
+      ],
+      if (onSync != null) ...[
+        const SizedBox(height: 6),
+        _PeopleButton(onTap: onSync!, label: 'Sincronización y respaldo', glyph: RemiGlyph.wifi),
       ],
     ];
 
@@ -279,11 +287,13 @@ class _CountText extends StatelessWidget {
   }
 }
 
-/// Botón "Personas" (la lista propia de Remi).
+/// Botón de la barra lateral ("Personas", "Sincronización y respaldo").
 class _PeopleButton extends StatelessWidget {
-  const _PeopleButton({required this.onTap});
+  const _PeopleButton({required this.onTap, this.label = 'Personas', this.glyph = RemiGlyph.person});
 
   final VoidCallback onTap;
+  final String label;
+  final RemiGlyph glyph;
 
   @override
   Widget build(BuildContext context) {
@@ -291,7 +301,7 @@ class _PeopleButton extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: 'Personas',
+      label: label,
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
@@ -307,9 +317,9 @@ class _PeopleButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               child: Row(
                 children: [
-                  const RemiIcon(RemiGlyph.person, size: 18, color: RemiColors.muted),
+                  RemiIcon(glyph, size: 18, color: RemiColors.muted),
                   const SizedBox(width: 10),
-                  Expanded(child: Text('Personas', style: t.bodyLarge!.copyWith(fontWeight: FontWeight.w500))),
+                  Expanded(child: Text(label, style: t.bodyLarge!.copyWith(fontWeight: FontWeight.w500))),
                 ],
               ),
             ),
@@ -443,7 +453,7 @@ class _SecurityStatus extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           line(RemiGlyph.lock, 'Cifrado AES-256', 'Se bloquea solo al no usarlo'),
-          line(RemiGlyph.wifi, 'Sincronización con el S25', 'Llega en la fase 3'),
+          line(RemiGlyph.wifi, 'Sincronización con el S25', 'A mano, por el Wi-Fi de casa'),
         ],
       ),
     );

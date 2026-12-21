@@ -68,6 +68,10 @@ class Reminders extends Table {
   /// Si la repetición original era de "todo el día". Solo vale con `anchor_due`.
   BoolColumn get anchorAllDay => boolean().withDefault(const Constant(false))();
 
+  /// (Esquema 4) Sello de la última vez que cambió cada campo: JSON {campo: ms UTC}.
+  /// Lo escribe el repositorio al guardar; sirve para fusionar campo por campo.
+  TextColumn get fieldStamps => text().withDefault(const Constant('{}'))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -82,6 +86,10 @@ class People extends Table {
   IntColumn get updatedAt => integer()();
   TextColumn get originDevice => text().withDefault(const Constant(''))();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+
+  /// (Esquema 4) Sello de la última vez que cambió cada campo: JSON {campo: ms UTC}.
+  /// Lo escribe el repositorio al guardar; sirve para fusionar campo por campo.
+  TextColumn get fieldStamps => text().withDefault(const Constant('{}'))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -108,6 +116,10 @@ class Payments extends Table {
   /// "Deshacer" lo quita (`Payment.fromComplete`). **Se sincroniza** con el
   /// resto del pago: cada vez que cambia se sella `updated_at` y `origin_device`.
   BoolColumn get fromComplete => boolean().withDefault(const Constant(false))();
+
+  /// (Esquema 4) Sello de la última vez que cambió cada campo: JSON {campo: ms UTC}.
+  /// Lo escribe el repositorio al guardar; sirve para fusionar campo por campo.
+  TextColumn get fieldStamps => text().withDefault(const Constant('{}'))();
 
   @override
   Set<Column> get primaryKey => {id};
