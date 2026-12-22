@@ -152,15 +152,20 @@ class _SyncSectionState extends State<SyncSection> {
               ),
             ),
             const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.icon(
-                onPressed: busy || st.devices.isEmpty ? null : () => unawaited(s.syncNow()),
-                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                icon: const RemiIcon(RemiGlyph.repeat, size: 18, color: RemiColors.onRed),
-                label: const Text('Sincronizar ahora'),
-              ),
-            ),
+            // Solo el celular inicia: la PC nunca puede conectarse al celular,
+            // que no escucha conexiones.
+            if (!s.isHost)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  onPressed: busy || st.devices.isEmpty ? null : () => unawaited(s.syncNow()),
+                  style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                  icon: const RemiIcon(RemiGlyph.repeat, size: 18, color: RemiColors.onRed),
+                  label: const Text('Sincronizar ahora'),
+                ),
+              )
+            else if (st.devices.isNotEmpty)
+              Text('Para sincronizar, toca "Sincronizar ahora" en el celular.', style: t.bodyLarge),
             if (st.devices.isEmpty) ...[
               const SizedBox(height: 6),
               Text('Primero empareja un dispositivo.', style: muted),

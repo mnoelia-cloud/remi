@@ -316,6 +316,9 @@ void main() {
       final s = FakeSync(isHost: true, initial: SyncState(devices: const [pc]));
       await pumpSettings(tester, sync: s, backup: FakeBackup(), size: desktopSize);
       expect(find.textContaining('No recibe'), findsOneWidget);
+      // La PC no inicia la sincronización: solo dice desde dónde hacerlo.
+      expect(find.text('Sincronizar ahora'), findsNothing);
+      expect(find.textContaining('en el celular'), findsOneWidget);
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
       expect(s.listeningSet, isTrue);

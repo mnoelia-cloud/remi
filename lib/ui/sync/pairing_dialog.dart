@@ -244,7 +244,12 @@ class _PairingDialogState extends State<PairingDialog> {
         body = [
           Text('Emparejado con ${_device!.name}.', style: t.bodyLarge),
           const SizedBox(height: 8),
-          Text('Ya puedes tocar "Sincronizar ahora".', style: muted),
+          Text(
+            widget.controller.isHost
+                ? 'Ya puedes tocar "Sincronizar ahora" en el celular.'
+                : 'Ya puedes tocar "Sincronizar ahora".',
+            style: muted,
+          ),
         ];
         actions = [FilledButton(onPressed: () => Navigator.of(context).pop(_device), child: const Text('Listo'))];
       case _Stage.expired:
