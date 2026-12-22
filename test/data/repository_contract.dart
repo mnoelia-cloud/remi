@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remi/data/repository_rules.dart';
 import 'package:remi/domain/models.dart';
 import 'package:remi/domain/postpone.dart';
+import 'package:remi/domain/repository.dart';
 
 typedef StoreFactory = RemiStore Function({
   required String deviceId,
@@ -45,6 +46,63 @@ void repositoryContract(String name, StoreFactory create) {
     });
 
     tearDown(() => repo.close());
+
+    group('saveAll', () {
+      BatchReminderRepository batch() => repo as BatchReminderRepository;
+
+      test('guarda todos en orden y avisa una vez con todos', () async {
+        final seen = <int>[];
+        final sub = repo.watchAll().listen((l) => seen.add(l.length));
+        await pumpEventQueue();
+        final saved = await batch().saveAll([
+          draft('Uno', DateTime(2027, 1, 5)),
+          draft('Dos', DateTime(2027, 2, 5)),
+          draft('Tres', DateTime(2027, 3, 5)),
+        ]);
+        await pumpEventQueue();
+        expect(titles(saved), ['Uno', 'Dos', 'Tres']);
+        expect(saved.map((r) => r.id).toSet().length, 3);
+        expect(saved.every((r) => r.originDevice == 'pc-1'), isTrue);
+        expect(titles(await repo.watchAll().first), ['Uno', 'Dos', 'Tres']);
+        expect(seen, [0, 3]);
+        await sub.cancel();
+      });
+
+      test('lista vacía no hace nada', () async {
+        expect(await batch().saveAll(const []), isEmpty);
+      });
+
+      test('si uno falla no queda ninguno, ni cambia el que ya estaba', () async {
+        var calls = 0;
+        var failAt = 0; // 0: no falla
+        final other = create(
+          deviceId: 'pc-2',
+          clock: () {
+            if (failAt > 0 && ++calls == failAt) throw StateError('falla inventada');
+            return now;
+          },
+        );
+        addTearDown(other.close);
+        final old = await other.save(draft('Viejo', DateTime(2027, 1, 1)));
+        failAt = 3;
+        await expectLater(
+          (other as BatchReminderRepository).saveAll([
+            old.copyWith(title: 'Cambiado'),
+            draft('Nuevo', DateTime(2027, 1, 2)),
+            draft('Falla', DateTime(2027, 1, 3)),
+          ]),
+          throwsStateError,
+        );
+        failAt = 0;
+        expect(titles(await other.watchAll().first), ['Viejo']);
+        expect((await other.allIncludingDeleted()).length, 1);
+        expect((await other.exportAll()).length, 1);
+
+        // Sigue funcionando después.
+        await (other as BatchReminderRepository).saveAll([draft('Otro', DateTime(2027, 1, 4))]);
+        expect(titles(await other.watchAll().first), ['Viejo', 'Otro']);
+      });
+    });
 
     group('save', () {
       test('pone updatedAt (UTC), originDevice y un id nuevo', () async {

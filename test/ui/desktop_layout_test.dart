@@ -54,7 +54,7 @@ void main() {
 
   testWidgets('Windows 1400: la tecla Enter de la barra, con el campo vacío, abre el editor vacío', (tester) async {
     await pumpRemi(tester, size: const Size(1400, 900));
-    await tester.tap(find.bySemanticsLabel('Crear con este título'));
+    await tester.tap(find.bySemanticsLabel('Crear con esta frase'));
     await tester.pumpAndSettle();
     expect(find.byType(ReminderEditor), findsOneWidget);
     expect(_editorTitle(tester), isEmpty);
@@ -91,7 +91,7 @@ void main() {
   testWidgets('Windows 800: el campo de la barra abre el editor con el título', (tester) async {
     await pumpRemi(tester, size: const Size(800, 600));
     await tester.enterText(_quickField, 'Pagar el agua');
-    await tester.tap(find.bySemanticsLabel('Crear con este título'));
+    await tester.tap(find.bySemanticsLabel('Crear con esta frase'));
     await tester.pumpAndSettle();
     expect(find.byType(ReminderEditor), findsOneWidget);
     expect(_editorTitle(tester), 'Pagar el agua');

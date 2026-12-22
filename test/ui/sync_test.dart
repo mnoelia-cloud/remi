@@ -131,6 +131,7 @@ Future<void> pumpSettings(
   Size size = phoneSize,
   double textScale = 1,
   DateTime Function()? clock,
+  KeepUnlocked? keepUnlocked,
 }) async {
   final repo = sampleRepository();
   tester.view.physicalSize = size;
@@ -148,6 +149,7 @@ Future<void> pumpSettings(
         backup: backup,
         backupFiles: files,
         qrScanner: scanner,
+        keepUnlocked: keepUnlocked,
       ),
       textScale: textScale,
     ),
@@ -429,6 +431,27 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Crear y guardar'));
       await tester.pumpAndSettle();
       expect(find.text('No se guardó el respaldo.'), findsOneWidget);
+    });
+
+    testWidgets('guardar y abrir el archivo van con el bloqueo en pausa', (tester) async {
+      var pauses = 0;
+      Future<T> keep<T>(Future<T> Function() action) {
+        pauses++;
+        return action();
+      }
+
+      final f = FakeFiles()..toPick = const PickedBackup('remi-2026-12-01.remibak', [9]);
+      await pumpSettings(tester, sync: FakeSync(), backup: FakeBackup(), files: f, keepUnlocked: keep);
+      await tapVisible(tester, find.text('Crear respaldo'));
+      await enter(tester, 'Contraseña del respaldo (mínimo 10 caracteres)', '1234567890');
+      await enter(tester, 'Repite la contraseña', '1234567890');
+      await tester.tap(find.widgetWithText(FilledButton, 'Crear y guardar'));
+      await tester.pumpAndSettle();
+      expect(pauses, 1);
+      await tapVisible(tester, find.text('Restaurar'));
+      await tester.tap(find.text('Elegir archivo .remibak'));
+      await tester.pumpAndSettle();
+      expect(pauses, 2);
     });
 
     testWidgets('crear: un error del controlador se muestra en el cuadro', (tester) async {

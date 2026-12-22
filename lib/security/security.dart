@@ -6,6 +6,7 @@ export 'biometrics.dart'
 export 'backup_store.dart' show BackupStore, FileBackupStore;
 export 'key_crypto.dart' show KdfParams, dbKeyLength;
 export 'lock_gate.dart' show LockController, LockGate, UnlockedBuilder;
+export 'lock_session.dart' show LockSession;
 export 'pin_policy.dart' show PinPolicy, PinRejectedException;
 export 'pin_throttle.dart' show ThrottlePolicy;
 export 'platform.dart' show SecurityPlatform;

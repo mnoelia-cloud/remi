@@ -2,11 +2,14 @@
 // recuperación y, al desbloquear, entrega la clave de la base al resto de la
 // app. Incluye el bloqueo automático (AutoLock).
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/tokens.dart';
 import 'auto_lock.dart';
+import 'background_pause.dart';
 import 'key_crypto.dart' show wipe;
+import 'lock_session.dart';
 import 'security_service.dart';
 import 'ui/lock_screen.dart';
 import 'ui/lock_style.dart';
@@ -19,7 +22,8 @@ import 'ui/skull.dart';
 /// [dbKey]: la clave de 32 bytes para `openRemiDatabase(key: dbKey)`
 /// (inmodificable; no la guardes en ningún lado). Úsala o cópiala al
 /// momento: al bloquear, Remi llena esos bytes con ceros.
-/// [lockNow]: bloquea ya (botón "Bloquear").
+/// [lockNow]: bloquea ya porque lo pide la persona (botón "Bloquear"): la
+/// pantalla de bloqueo no lanza la huella sola.
 typedef UnlockedBuilder = Widget Function(
   BuildContext context,
   List<int> dbKey,
@@ -34,8 +38,37 @@ class LockController extends ChangeNotifier {
   /// `true` mientras Remi está bloqueado (o configurándose).
   bool get isLocked => _gate?._key == null;
 
-  /// Bloquea si está abierto. No hace nada si ya está bloqueado.
-  void lock() => _gate?._lockNow();
+  /// La sesión abierta ahora; `null` si está bloqueado. Guárdala al construir
+  /// lo desbloqueado y pregunta a ese objeto (no a [isLocked], que vuelve a
+  /// ser `false` tras desbloquear de nuevo).
+  LockSession? get session => _gate?._current;
+
+  /// Bloquea si está abierto, porque lo pide la persona (no lanza la huella).
+  /// No hace nada si ya está bloqueado.
+  void lock() => _gate?._lockByUser();
+
+  /// Ejecuta [action] (abrir la cámara, la galería o un selector de archivos)
+  /// sin que pasar a segundo plano bloquee Remi mientras dura.
+  ///
+  /// - Si pasa [max] estando fuera, se bloquea (al vencer o al volver).
+  /// - Al terminar [action], también si falla, la pausa se levanta. Si Remi
+  ///   sigue en segundo plano tras un margen de 2 s, se bloquea.
+  /// - Si el plazo (o el de inactividad) ya venció cuando [action] termina,
+  ///   bloquea antes de entregar el resultado: quien espera ya ve
+  ///   `session.isLocked`.
+  /// - Las llamadas anidadas o solapadas no alargan el plazo en curso.
+  /// - El bloqueo por inactividad y [lock] funcionan igual.
+  /// - Bloqueado, solo ejecuta [action].
+  ///
+  /// [action] puede terminar con Remi ya bloqueado: quien la use debe borrar sus
+  /// temporales dentro de [action] o sin depender de que su pantalla siga viva.
+  Future<T> pauseBackgroundLock<T>(
+    Future<T> Function() action, {
+    Duration max = const Duration(minutes: 2),
+  }) async {
+    final pause = _gate?._pause;
+    return pause == null ? await action() : await pause.run(action, max);
+  }
 
   void _changed() => notifyListeners();
 }
@@ -64,7 +97,10 @@ class LockGate extends StatefulWidget {
   /// Bloquear al minimizar o pasar a segundo plano.
   final bool lockOnBackground;
 
-  /// Se llama cada vez que Remi se bloquea (después de quitar el contenido).
+  /// Se llama cada vez que Remi se bloquea, dentro del mismo bloqueo: la clave
+  /// ya está en ceros y la sesión figura bloqueada, pero lo desbloqueado sigue
+  /// en el árbol hasta el siguiente cuadro. (Si el bloqueo se pidiera mientras
+  /// se dibuja un cuadro, llega al terminarlo.)
   final VoidCallback? onLocked;
 
   @override
@@ -79,9 +115,16 @@ class _LockGateState extends State<LockGate> {
 
   _Phase _phase = _Phase.loading;
   Uint8List? _key;
+  LockSession? _current;
   int _session = 0;
   bool _lostStorage = false;
   bool _recoveryFromLock = false;
+
+  /// `false` tras "Bloquear ahora", hasta el próximo desbloqueo.
+  bool _offerBiometrics = true;
+
+  /// Una por sesión abierta; `null` mientras está bloqueado.
+  BackgroundLockPause? _pause;
 
   @override
   void initState() {
@@ -102,6 +145,11 @@ class _LockGateState extends State<LockGate> {
   @override
   void dispose() {
     if (widget.controller?._gate == this) widget.controller?._gate = null;
+    // Lo desbloqueado ya se desmontó: la sesión se marca sin avisar.
+    _current
+      ?..markLocked()
+      ..dropListeners();
+    _current = null;
     _dropKey();
     super.dispose();
   }
@@ -111,6 +159,8 @@ class _LockGateState extends State<LockGate> {
   void _dropKey() {
     wipe(_key);
     _key = null;
+    _pause?.dispose();
+    _pause = null;
   }
 
   Future<void> _loadStatus() async {
@@ -147,20 +197,54 @@ class _LockGateState extends State<LockGate> {
     setState(() {
       wipe(_key); // por si quedaba una de antes
       _key = copy;
+      _current = LockSession();
       _session++;
       _phase = _Phase.unlocked;
+      _offerBiometrics = true;
+      _pause?.dispose();
+      _pause = widget.lockOnBackground
+          ? BackgroundLockPause(clock: _service.clock, onExpired: _lockNow)
+          : null;
     });
     widget.controller?._changed();
   }
 
+  void _lockByUser() {
+    if (_phase == _Phase.unlocked) _offerBiometrics = false;
+    _lockNow();
+  }
+
+  /// Bloqueo automático (y la base de [_lockByUser]).
+  ///
+  /// El bloqueo vale al momento, no al redibujar: en segundo plano Flutter no
+  /// dibuja cuadros. Primero se borra la clave y se marca la sesión; después se
+  /// avisa (sesión, `onLocked`, LockController) y por último se pide un cuadro
+  /// forzado para desmontar lo desbloqueado sin esperar a volver.
   void _lockNow() {
     if (!mounted || _phase != _Phase.unlocked) return;
-    setState(() {
-      _dropKey();
-      _phase = _Phase.locked;
-    });
-    widget.controller?._changed();
-    widget.onLocked?.call();
+    final session = _current;
+    _current = null;
+    _dropKey();
+    _phase = _Phase.locked;
+    session?.markLocked();
+
+    final onLocked = widget.onLocked;
+    final controller = widget.controller;
+    void announce() {
+      if (mounted) setState(() {});
+      session?.notifyLocked();
+      runLockCallback(onLocked);
+      controller?._changed();
+      SchedulerBinding.instance.scheduleForcedFrame();
+    }
+
+    // Durante el dibujo no se puede pedir setState ni quitar rutas.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => announce());
+    } else {
+      announce();
+    }
   }
 
   @override
@@ -174,6 +258,7 @@ class _LockGateState extends State<LockGate> {
         return LockScreen(
           key: ValueKey('lock-$_session'),
           service: _service,
+          offerBiometrics: _offerBiometrics,
           onUnlocked: _unlocked,
           onForgotPin: () => setState(() {
             _lostStorage = false;
@@ -228,11 +313,12 @@ class _LockGateState extends State<LockGate> {
             timeout: widget.autoLockAfter,
             lockOnBackground: widget.lockOnBackground,
             clock: _service.clock,
+            pause: _pause,
             onLock: _lockNow,
             child: KeyedSubtree(
               key: ValueKey('remi-$_session'),
               child: Builder(
-                builder: (context) => widget.builder(context, key, _lockNow),
+                builder: (context) => widget.builder(context, key, _lockByUser),
               ),
             ),
           ),

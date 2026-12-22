@@ -21,7 +21,11 @@ class DesktopSidebar extends StatelessWidget {
     this.pictureHeight = 88,
     this.onPeople,
     this.onSync,
+    this.onReview,
   });
+
+  /// Abre la Revisión. Null = sin el botón.
+  final VoidCallback? onReview;
 
   final HomeView view;
   final DateTime now;
@@ -106,6 +110,10 @@ class DesktopSidebar extends StatelessWidget {
         const SizedBox(height: 6),
         _PeopleButton(onTap: onSync!, label: 'Sincronización y respaldo', glyph: RemiGlyph.wifi),
       ],
+      if (onReview != null) ...[
+        const SizedBox(height: 6),
+        _PeopleButton(onTap: onReview!, label: 'Revisión', glyph: RemiGlyph.task),
+      ],
     ];
 
     return DecoratedBox(
@@ -114,7 +122,10 @@ class DesktopSidebar extends StatelessWidget {
         slivers: [
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-            sliver: SliverList.list(children: top),
+            // Sin lista perezosa: son pocas piezas y siempre existen todas.
+            sliver: SliverToBoxAdapter(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: top),
+            ),
           ),
           // Abajo si sobra lugar; al final de la lista si no (nunca encima).
           const SliverFillRemaining(

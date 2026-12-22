@@ -6,6 +6,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'background_pause.dart';
+
 /// Envuelve el contenido desbloqueado y llama a [onLock] cuando:
 /// - pasan [timeout] sin toques, ratón, rueda ni teclado (5 min por defecto;
 ///   `null` lo desactiva), o
@@ -20,6 +22,9 @@ import 'package:flutter/widgets.dart';
 /// No bloquea en `inactive` (en Android aparece con el aviso de huella o un
 /// permiso, y en Windows al perder el foco).
 ///
+/// Con [pause] en curso, `hidden` y `paused` no bloquean hasta que vence su
+/// plazo; `detached` (la pantalla se destruye) bloquea siempre.
+///
 /// [onLock] puede llamarse más de una vez (por ejemplo `hidden` y luego
 /// `paused`): debe ser idempotente.
 class AutoLock extends StatefulWidget {
@@ -30,6 +35,7 @@ class AutoLock extends StatefulWidget {
     this.timeout = const Duration(minutes: 5),
     this.lockOnBackground = true,
     this.clock,
+    this.pause,
   });
 
   final VoidCallback onLock;
@@ -40,6 +46,9 @@ class AutoLock extends StatefulWidget {
   /// Reloj para comprobar, al volver, si el tiempo se cumplió mientras la app
   /// estaba suspendida (los temporizadores pueden congelarse).
   final DateTime Function()? clock;
+
+  /// Pausa acotada del bloqueo al pasar a segundo plano.
+  final BackgroundLockPause? pause;
 
   @override
   State<AutoLock> createState() => _AutoLockState();
@@ -58,12 +67,14 @@ class _AutoLockState extends State<AutoLock> {
     _lifecycle = AppLifecycleListener(onStateChange: _onLifecycle);
     HardwareKeyboard.instance.addHandler(_onKey);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+    widget.pause?.idleExpired = _idleExpired;
     _activity();
   }
 
   @override
   void didUpdateWidget(AutoLock old) {
     super.didUpdateWidget(old);
+    if (old.pause != widget.pause) widget.pause?.idleExpired = _idleExpired;
     if (old.timeout != widget.timeout) _activity();
   }
 
@@ -94,17 +105,28 @@ class _AutoLockState extends State<AutoLock> {
     switch (state) {
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
+        if (widget.lockOnBackground &&
+            !(widget.pause?.coversBackground() ?? false)) {
+          _lock();
+        }
       case AppLifecycleState.detached:
         if (widget.lockOnBackground) _lock();
       case AppLifecycleState.resumed:
-        final t = widget.timeout;
-        if (t != null && t > Duration.zero && _now().difference(_lastActivity) >= t) {
-          _lock();
-        }
+        if (_pauseExpired() || _idleExpired()) _lock();
       case AppLifecycleState.inactive:
-        break;
+        if (_pauseExpired()) _lock();
     }
   }
+
+  bool _idleExpired() {
+    final t = widget.timeout;
+    return t != null &&
+        t > Duration.zero &&
+        _now().difference(_lastActivity) >= t;
+  }
+
+  bool _pauseExpired() =>
+      widget.lockOnBackground && (widget.pause?.expiredWhileAway() ?? false);
 
   /// Recibe los eventos de puntero de toda la app, sin importar qué ruta o
   /// diálogo los recibe. No consume nada: solo reinicia la cuenta.

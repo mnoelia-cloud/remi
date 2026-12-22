@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Los colores del tema (lib/theme/tokens.dart). -->
+<resources>
+    <color name="remi_widget_panel">#FF17181B</color>
+    <color name="remi_widget_line">#FF2E3036</color>
+    <color name="remi_widget_bone">#FFECE8DF</color>
+    <color name="remi_widget_muted">#FFA9A59C</color>
+    <color name="remi_widget_red">#FFD0101E</color>
+</resources>

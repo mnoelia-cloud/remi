@@ -6,10 +6,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models.dart';
 import '../../domain/postpone.dart';
+import '../../domain/quick_parse.dart';
 import '../../theme/tokens.dart';
 import '../art/glyphs.dart';
 import '../format.dart';
-import '../money/people_screen.dart';
+import '../money/person_picker.dart';
 import '../remi_controller.dart';
 import '../views.dart';
 import '../widgets/common.dart';
@@ -40,6 +41,7 @@ Future<EditorOutcome?> showReminderEditor(
   Reminder? existing,
   ReminderType? initialType,
   String? initialTitle,
+  QuickEntry? draft,
 }) {
   if (isWideLayout(context)) {
     return showDialog<EditorOutcome>(
@@ -54,6 +56,7 @@ Future<EditorOutcome?> showReminderEditor(
             existing: existing,
             initialType: initialType,
             initialTitle: initialTitle,
+            draft: draft,
           ),
         ),
       ),
@@ -69,6 +72,7 @@ Future<EditorOutcome?> showReminderEditor(
           existing: existing,
           initialType: initialType,
           initialTitle: initialTitle,
+          draft: draft,
         ),
       ),
     ),
@@ -82,6 +86,7 @@ class ReminderEditor extends StatefulWidget {
     this.existing,
     this.initialType,
     this.initialTitle,
+    this.draft,
   });
 
   final RemiController controller;
@@ -90,6 +95,9 @@ class ReminderEditor extends StatefulWidget {
 
   /// Título ya escrito para uno nuevo (por ejemplo, desde el campo de la barra de la PC).
   final String? initialTitle;
+
+  /// Lo que salió de la escritura rápida, para revisarlo (nunca se guarda solo).
+  final QuickEntry? draft;
 
   @override
   State<ReminderEditor> createState() => _ReminderEditorState();
@@ -108,8 +116,6 @@ class _ReminderEditorState extends State<ReminderEditor> {
   late String _currency;
   String? _personId;
 
-  /// Personas creadas aquí que todavía no llegaron por el repositorio.
-  final List<Person> _newPeople = [];
   List<int>? _offsets;
   /// Día propuesto para uno nuevo (la próxima hora, o mañana si ya es tarde).
   late DateTime _baseDay;
@@ -141,6 +147,21 @@ class _ReminderEditorState extends State<ReminderEditor> {
       _currency = e.currency;
       _personId = e.personId;
       _listTouched = true;
+      _allDayTouched = true;
+      _dateTouched = true;
+    } else if (widget.draft case final d?) {
+      _type = d.type;
+      _title.text = d.title;
+      _amount.text = d.amountCents == null ? '' : moneyInputText(d.amountCents!);
+      _day = startOfDay(d.due);
+      _baseDay = _day;
+      _allDay = d.allDay;
+      _time = d.allDay ? const TimeOfDay(hour: 9, minute: 0) : TimeOfDay(hour: d.due.hour, minute: d.due.minute);
+      _freq = d.repeat.freq;
+      _list = d.listName;
+      _listTouched = d.listName != defaultListForType(d.type);
+      _currency = d.currency;
+      _personId = d.personId;
       _allDayTouched = true;
       _dateTouched = true;
     } else {
@@ -175,13 +196,14 @@ class _ReminderEditorState extends State<ReminderEditor> {
   RepeatRule _ruleFor(DateTime due) {
     if (_freq == RepeatFreq.ninguna) return RepeatRule.none;
     final e = widget.existing;
-    final old = e?.repeat ?? RepeatRule.none;
+    final d = widget.draft;
+    final old = e?.repeat ?? d?.repeat ?? RepeatRule.none;
     final same = old.freq == _freq;
     // Sin tocar fecha, hora ni "todo el día", la serie sigue como estaba, aunque
     // esta repetición esté pospuesta (el día del mes sale del ancla, no de `due`).
-    final sameWhen = e != null && due == e.due && _allDay == e.allDay;
+    final sameWhen = e != null ? due == e.due && _allDay == e.allDay : d != null && due == d.due && _allDay == d.allDay;
     final keepDay = same && sameWhen && old.dayOfMonth != null;
-    final seriesDay = sameWhen ? e.seriesDue.day : due.day;
+    final seriesDay = e != null && sameWhen ? e.seriesDue.day : due.day;
     return RepeatRule(
       freq: _freq,
       interval: same ? old.interval : 1,
@@ -216,7 +238,8 @@ class _ReminderEditorState extends State<ReminderEditor> {
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _day,
+      // Una fecha escrita muy lejana no puede romper el calendario.
+      initialDate: _day.year < 2000 || _day.year > 2100 ? widget.controller.clock() : _day,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100, 12, 31),
       helpText: 'Elige la fecha',
@@ -301,53 +324,16 @@ class _ReminderEditorState extends State<ReminderEditor> {
     setState(() => _saving = true);
     try {
       final saved = await c.save(reminder);
-      // Si se bloqueó mientras guardaba, el editor ya no está: no hay nada más que hacer.
-      if (!mounted) return;
+      // Si se bloqueó mientras guardaba, no hay nada más que hacer.
+      if (!mounted || c.isDisposed) return;
       Navigator.of(context).pop(EditorSaved(saved, created: e == null));
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || c.isDisposed) return;
       setState(() {
         _saving = false;
         _saveError = 'No se pudo guardar. Intenta de nuevo.';
       });
     }
-  }
-
-  /// Personas para elegir (tocar la elegida la quita) y "Nueva persona".
-  Widget _personPicker(TextTheme t) {
-    final people = [
-      ...widget.controller.people,
-      for (final p in _newPeople)
-        if (!widget.controller.people.any((x) => x.id == p.id)) p,
-    ];
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final p in people)
-          ChoiceChip(
-            label: Text(p.name),
-            avatar: RemiIcon(RemiGlyph.person, size: 16, color: p.id == _personId ? RemiColors.onRed : RemiColors.muted),
-            selected: p.id == _personId,
-            labelStyle: t.labelLarge!.copyWith(color: p.id == _personId ? RemiColors.onRed : RemiColors.bone),
-            onSelected: (on) => setState(() => _personId = on ? p.id : null),
-          ),
-        ActionChip(
-          avatar: const RemiIcon(RemiGlyph.plus, size: 16, color: RemiColors.muted),
-          label: const Text('Nueva persona'),
-          onPressed: _newPerson,
-        ),
-      ],
-    );
-  }
-
-  Future<void> _newPerson() async {
-    final p = await showPersonEditor(context, widget.controller);
-    if (p == null || !mounted) return;
-    setState(() {
-      _newPeople.add(p);
-      _personId = p.id;
-    });
   }
 
   String _titleHint(ReminderType t) => switch (t) {
@@ -419,7 +405,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
         const SizedBox(height: 20),
         TextField(
           controller: _title,
-          autofocus: _isNew,
+          autofocus: _isNew && (widget.draft == null || widget.draft!.title.isEmpty),
           textCapitalization: TextCapitalization.sentences,
           textInputAction: TextInputAction.done,
           maxLength: 120,
@@ -467,7 +453,12 @@ class _ReminderEditorState extends State<ReminderEditor> {
         if (_type.isDebt && widget.controller.hasMoney) ...[
           const SizedBox(height: 20),
           const _FieldLabel('Persona'),
-          ListenableBuilder(listenable: widget.controller, builder: (context, _) => _personPicker(t)),
+          PersonPicker(
+            controller: widget.controller,
+            selectedId: _personId,
+            suggestedName: widget.draft?.personName,
+            onChanged: (id) => setState(() => _personId = id),
+          ),
         ],
         const SizedBox(height: 20),
         const _FieldLabel('Cuándo'),

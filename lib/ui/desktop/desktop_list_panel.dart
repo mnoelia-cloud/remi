@@ -35,7 +35,11 @@ class DesktopListPanel extends StatelessWidget {
     required this.onToggleDone,
     required this.onNew,
     this.coverHeight = 132,
+    this.header,
   });
+
+  /// Debajo de la cita (en Hoy: racha y sugerencia).
+  final Widget? header;
 
   final ViewContent content;
   final DateTime now;
@@ -89,6 +93,7 @@ class DesktopListPanel extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         QuoteText(content.quote),
+                        ?header,
                         if (content.totals.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           TotalsStrip(content.totals),

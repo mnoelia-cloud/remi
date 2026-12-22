@@ -25,4 +25,5 @@ export 'protected_file_store.dart'
     show DataProtector, DpapiDataProtector, ProtectedFileStore;
 export 'secure_key_value_store.dart' show SecureKeyValueStore;
 export 'summary_cache.dart' show SummaryCache;
+export 'widget_port.dart' show HomeWidgetPort, WidgetPort, deviceWidgetPort;
 export 'win32_native.dart' show HiddenProcessCommandRunner;

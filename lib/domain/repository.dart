@@ -27,3 +27,12 @@ abstract interface class ReminderRepository {
 
   Future<void> close();
 }
+
+/// Un repositorio que además guarda varios recordatorios de una vez. Interfaz
+/// aparte para no obligar a los dobles de prueba de [ReminderRepository].
+abstract interface class BatchReminderRepository implements ReminderRepository {
+  /// [ReminderRepository.save] de cada uno, en orden y en **una** transacción:
+  /// si uno falla, no queda ninguno (y se relanza el error). Devuelve lo
+  /// guardado; los avisos de [watchAll] llegan una sola vez, al final.
+  Future<List<Reminder>> saveAll(List<Reminder> reminders);
+}

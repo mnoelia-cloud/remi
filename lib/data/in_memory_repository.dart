@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../domain/models.dart';
 import '../domain/money.dart';
+import '../domain/repository.dart';
 import 'repository_rules.dart';
 import 'sync_mapping.dart';
 import 'sync_store.dart';
@@ -10,7 +11,7 @@ import 'sync_store.dart';
 /// (borrado lógico, `updatedAt`/`originDevice`, "Hecho" que crea el siguiente y
 /// "Deshacer", personas, pagos y preferencias). Sirve para pruebas, para la
 /// maqueta y para la UI sin base.
-class InMemoryReminderRepository implements RemiStore {
+class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
   InMemoryReminderRepository({
     String deviceId = 'memoria',
     Iterable<Reminder> initial = const [],
@@ -65,14 +66,42 @@ class InMemoryReminderRepository implements RemiStore {
   @override
   Future<Reminder> save(Reminder reminder) async {
     _checkOpen();
-    var r = _rules.prepareForSave(reminder);
-    _putReminder(r);
-    if (!r.deleted && _rules.paymentCompletes(r, balanceCents(r, _paymentsOf(r.id)))) {
-      _complete(r);
-      r = _items[r.id]!;
-    }
+    final r = _save(reminder);
     _notify();
     return r;
+  }
+
+  @override
+  Future<List<Reminder>> saveAll(List<Reminder> reminders) async {
+    _checkOpen();
+    // Copia de lo que [_save] puede tocar, para volver atrás si uno falla.
+    final items = Map.of(_items);
+    final payments = Map.of(_payments);
+    final stamps = Map.of(_stamps);
+    final spawned = Map.of(_spawnedFrom);
+    try {
+      final saved = [for (final r in reminders) _save(r)];
+      if (saved.isNotEmpty) _notify();
+      return saved;
+    } catch (_) {
+      _restore(_items, items);
+      _restore(_payments, payments);
+      _restore(_stamps, stamps);
+      _restore(_spawnedFrom, spawned);
+      rethrow;
+    }
+  }
+
+  void _restore<V>(Map<String, V> target, Map<String, V> copy) => target
+    ..clear()
+    ..addAll(copy);
+
+  Reminder _save(Reminder reminder) {
+    final r = _rules.prepareForSave(reminder);
+    _putReminder(r);
+    if (r.deleted || !_rules.paymentCompletes(r, balanceCents(r, _paymentsOf(r.id)))) return r;
+    _complete(r);
+    return _items[r.id]!;
   }
 
   @override

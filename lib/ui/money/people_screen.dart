@@ -230,9 +230,9 @@ class _PersonDialogState extends State<_PersonDialog> {
           ? Person(id: newReminderId(), name: name, phone: _phone.text.trim(), notes: _notes.text.trim())
           : e.copyWith(name: name, phone: _phone.text.trim(), notes: _notes.text.trim());
       final saved = await widget.controller.savePerson(person);
-      if (mounted) Navigator.of(context).pop(saved);
+      if (mounted && !widget.controller.isDisposed) Navigator.of(context).pop(saved);
     } catch (_) {
-      if (mounted) {
+      if (mounted && !widget.controller.isDisposed) {
         setState(() {
           _busy = false;
           _saveError = 'No se pudo guardar. Intenta de nuevo.';
@@ -254,16 +254,16 @@ class _PersonDialogState extends State<_PersonDialog> {
         ],
       ),
     );
-    if (sure != true || !mounted) return;
     final c = widget.controller;
+    if (sure != true || !mounted || c.isDisposed) return;
     final m = ScaffoldMessenger.maybeOf(context);
     try {
       await c.deletePerson(p.id);
-      if (!mounted) return;
+      if (!mounted || c.isDisposed) return;
       Navigator.of(context).pop();
       if (m != null && !remiGone(c, m)) showRemiSnack(m, '${p.name} se borró', wide: isWideLayout(context));
     } catch (_) {
-      if (mounted) setState(() => _saveError = 'No se pudo borrar. Intenta de nuevo.');
+      if (mounted && !c.isDisposed) setState(() => _saveError = 'No se pudo borrar. Intenta de nuevo.');
     }
   }
 

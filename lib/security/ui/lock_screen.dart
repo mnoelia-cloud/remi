@@ -19,7 +19,12 @@ class LockScreen extends StatefulWidget {
     required this.service,
     required this.onUnlocked,
     required this.onForgotPin,
+    this.offerBiometrics = true,
   });
+
+  /// Lanzar la huella sola al aparecer (no tras "Bloquear ahora"). Al volver
+  /// de segundo plano se ofrece igual.
+  final bool offerBiometrics;
 
   final SecurityService service;
   final ValueChanged<Uint8List> onUnlocked;
@@ -84,7 +89,9 @@ class _LockScreenState extends State<LockScreen> {
       _startWait(remaining, 'Demasiados intentos.');
     }
     final state = WidgetsBinding.instance.lifecycleState;
-    if (bio && (state == null || state == AppLifecycleState.resumed)) {
+    if (bio &&
+        widget.offerBiometrics &&
+        (state == null || state == AppLifecycleState.resumed)) {
       _tryBiometrics();
     }
   }

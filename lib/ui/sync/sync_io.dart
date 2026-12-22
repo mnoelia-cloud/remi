@@ -9,6 +9,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../sync/backup.dart' show kMaxBackupFileBytes;
 import '../../theme/tokens.dart';
 import '../art/glyphs.dart';
+import '../remi_controller.dart';
 import 'sync_controller.dart' show BackupUiException;
 
 enum QrScanStatus { scanned, permissionDenied, cancelled, unavailable }
@@ -72,14 +73,20 @@ class FilePickerBackupFiles implements BackupFiles {
 /// Escáner real: página completa con la cámara. Permiso denegado → vuelve con
 /// [QrScanStatus.permissionDenied].
 Future<QrScanResult> scanQrWithCamera(BuildContext context) async {
+  final c = RemiScope.maybeOf(context);
   final r = await Navigator.of(context).push<QrScanResult>(
-    MaterialPageRoute<QrScanResult>(fullscreenDialog: true, builder: (_) => const _CameraScanPage()),
+    MaterialPageRoute<QrScanResult>(
+      fullscreenDialog: true,
+      builder: (_) => _CameraScanPage(isGone: () => c?.isDisposed ?? false),
+    ),
   );
   return r ?? const QrScanResult(QrScanStatus.cancelled);
 }
 
 class _CameraScanPage extends StatefulWidget {
-  const _CameraScanPage();
+  const _CameraScanPage({required this.isGone});
+
+  final bool Function() isGone;
 
   @override
   State<_CameraScanPage> createState() => _CameraScanPageState();
@@ -90,7 +97,9 @@ class _CameraScanPageState extends State<_CameraScanPage> {
   bool _done = false;
 
   void _finish(QrScanResult r) {
-    if (_done || !mounted) return;
+    // La cámara puede entregar el código con Remi ya bloqueado y esta ruta
+    // quitada: un `pop` cerraría la pantalla de bloqueo.
+    if (_done || !mounted || widget.isGone() || ModalRoute.of(context)?.isCurrent == false) return;
     _done = true;
     Navigator.of(context).pop(r);
   }

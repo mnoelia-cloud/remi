@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/models.dart';
+import '../domain/quick_parse.dart';
 import '../theme/tokens.dart';
 import 'editor/reminder_editor.dart';
 import 'format.dart';
@@ -246,6 +247,7 @@ Future<void> openEditor(
   Reminder? existing,
   ReminderType? initialType,
   String? initialTitle,
+  QuickEntry? draft,
   ValueChanged<Reminder>? onSaved,
 }) async {
   final c = RemiScope.read(context);
@@ -257,6 +259,7 @@ Future<void> openEditor(
     existing: existing,
     initialType: initialType,
     initialTitle: initialTitle,
+    draft: draft,
   );
   // null = se cerró sin guardar (o se quitó al bloquear). Si se bloqueó, nada más.
   if (outcome == null || _gone(c, m)) return;

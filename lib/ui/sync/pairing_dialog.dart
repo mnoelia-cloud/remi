@@ -14,7 +14,10 @@ enum _Stage { starting, showQr, connecting, code, saving, done, expired, error }
 /// Cuadro de emparejamiento. [qr] null = lado PC (muestra el QR); con [qr] =
 /// lado celular (ya escaneó). Devuelve el dispositivo emparejado, o null.
 class PairingDialog extends StatefulWidget {
-  const PairingDialog({super.key, required this.controller, required this.now, this.qr});
+  const PairingDialog({super.key, required this.controller, required this.now, this.qr, this.isGone});
+
+  /// Remi se bloqueó: tras un `await` no se sigue ni se cierra nada.
+  final bool Function()? isGone;
 
   final SyncController controller;
   final DateTime Function() now;
@@ -37,6 +40,8 @@ class _PairingDialogState extends State<PairingDialog> {
   bool _finished = false;
 
   bool get _host => widget.qr == null;
+
+  bool get _gone => !mounted || (widget.isGone?.call() ?? false);
 
   @override
   void initState() {
@@ -61,7 +66,7 @@ class _PairingDialogState extends State<PairingDialog> {
   }
 
   Future<bool> _confirm(int run, String code) {
-    if (!mounted || run != _run) return Future.value(false);
+    if (_gone || run != _run) return Future.value(false);
     final a = Completer<bool>();
     _answer = a;
     setState(() {
@@ -72,7 +77,7 @@ class _PairingDialogState extends State<PairingDialog> {
   }
 
   void _fail(int run, Object e) {
-    if (!mounted || run != _run) return;
+    if (_gone || run != _run) return;
     _tick?.cancel();
     setState(() {
       _stage = _Stage.error;
@@ -81,7 +86,7 @@ class _PairingDialogState extends State<PairingDialog> {
   }
 
   void _success(int run, SyncDevice d) {
-    if (!mounted || run != _run) return;
+    if (_gone || run != _run) return;
     _tick?.cancel();
     _finished = true;
     setState(() {
@@ -101,7 +106,7 @@ class _PairingDialogState extends State<PairingDialog> {
     try {
       if (_host) {
         final invite = await widget.controller.startPairing(confirm: (code) => _confirm(run, code));
-        if (!mounted || run != _run) return;
+        if (_gone || run != _run) return;
         setState(() {
           _qr = invite.qr;
           _expires = invite.expiresAt;
@@ -138,7 +143,7 @@ class _PairingDialogState extends State<PairingDialog> {
 
   Future<void> _another() async {
     await _safeCancel();
-    if (!mounted) return;
+    if (_gone) return;
     await _start();
   }
 
@@ -148,7 +153,7 @@ class _PairingDialogState extends State<PairingDialog> {
     _run++;
     _finished = true;
     if (_host) await _safeCancel();
-    if (mounted) Navigator.of(context).pop();
+    if (mounted && !_gone) Navigator.of(context).pop();
   }
 
   String _remaining() {

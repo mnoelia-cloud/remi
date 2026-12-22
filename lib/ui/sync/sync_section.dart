@@ -34,9 +34,9 @@ class _SyncSectionState extends State<SyncSection> {
     final d = await showDialog<SyncDevice>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => PairingDialog(controller: s, now: c.clock),
+      builder: (_) => PairingDialog(controller: s, now: c.clock, isGone: () => c.isDisposed),
     );
-    if (mounted && d != null) setState(() => _note = 'Emparejado con ${d.name}.');
+    if (mounted && !c.isDisposed && d != null) setState(() => _note = 'Emparejado con ${d.name}.');
   }
 
   Future<void> _pairClient(RemiController c, SyncController s) async {
@@ -51,7 +51,7 @@ class _SyncSectionState extends State<SyncSection> {
     } catch (_) {
       r = const QrScanResult(QrScanStatus.unavailable);
     }
-    if (!mounted) return;
+    if (!mounted || c.isDisposed) return;
     setState(() => _scanning = false);
     switch (r.status) {
       case QrScanStatus.cancelled:
@@ -71,12 +71,12 @@ class _SyncSectionState extends State<SyncSection> {
     final d = await showDialog<SyncDevice>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => PairingDialog(controller: s, now: c.clock, qr: r.value),
+      builder: (_) => PairingDialog(controller: s, now: c.clock, qr: r.value, isGone: () => c.isDisposed),
     );
-    if (mounted && d != null) setState(() => _note = 'Emparejado con ${d.name}.');
+    if (mounted && !c.isDisposed && d != null) setState(() => _note = 'Emparejado con ${d.name}.');
   }
 
-  Future<void> _unpair(SyncController s, SyncDevice d) async {
+  Future<void> _unpair(RemiController c, SyncController s, SyncDevice d) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -93,12 +93,12 @@ class _SyncSectionState extends State<SyncSection> {
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (ok != true || !mounted || c.isDisposed) return;
     try {
       await s.unpair(d.id);
-      if (mounted) setState(() => _note = 'Desemparejado. Recuerda hacer lo mismo en el otro dispositivo.');
+      if (mounted && !c.isDisposed) setState(() => _note = 'Desemparejado. Recuerda hacer lo mismo en el otro dispositivo.');
     } catch (e) {
-      if (mounted) setState(() => _note = e is UserMessageException ? e.message : 'No se pudo desemparejar.');
+      if (mounted && !c.isDisposed) setState(() => _note = e is UserMessageException ? e.message : 'No se pudo desemparejar.');
     }
   }
 
@@ -198,7 +198,7 @@ class _SyncSectionState extends State<SyncSection> {
             if (st.devices.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text('Dispositivos emparejados', style: t.labelMedium!.copyWith(color: RemiColors.muted)),
-              for (final d in st.devices) _DeviceTile(device: d, now: c.clock(), onUnpair: () => unawaited(_unpair(s, d))),
+              for (final d in st.devices) _DeviceTile(device: d, now: c.clock(), onUnpair: () => unawaited(_unpair(c, s, d))),
             ],
           ],
         );

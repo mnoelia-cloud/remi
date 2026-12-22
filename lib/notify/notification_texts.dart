@@ -57,6 +57,10 @@ class NotificationTexts {
   static const String summaryEmpty = 'Nada para hoy';
   static const String summaryUnknown = 'Abre Remi para ver tu día';
 
+  // Revisión semanal (domingos).
+  static const String reviewTitle = 'Revisión del domingo';
+  static const String reviewBody = 'Toca para verla.';
+
   /// Texto de un aviso de [r]. [occurrenceDue] es el vencimiento al que
   /// pertenece el aviso (en algo que se repite puede ser uno siguiente).
   NoticeText alert(

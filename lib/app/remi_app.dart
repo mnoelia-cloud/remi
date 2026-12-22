@@ -157,7 +157,9 @@ class _RemiAppState extends State<RemiApp> {
         onLocked: _clearAboveLock,
         builder: (context, dbKey, lockNow) => UnlockedSession(
           dbKey: dbKey,
+          session: _lock.session!,
           lockNow: lockNow,
+          keepUnlocked: _lock.pauseBackgroundLock,
           notifications: widget.notifications,
           shell: widget.shell,
           openRepository: widget.openRepository,
@@ -203,6 +205,7 @@ class UnlockedSession extends StatefulWidget {
   const UnlockedSession({
     super.key,
     required this.dbKey,
+    required this.session,
     required this.lockNow,
     required this.notifications,
     this.shell,
@@ -210,9 +213,14 @@ class UnlockedSession extends StatefulWidget {
     this.setAsideDatabase = setAsideRemiDatabase,
     this.clock,
     this.openUrl,
+    this.keepUnlocked,
   });
 
   final List<int> dbKey;
+
+  /// La sesión de desbloqueo: queda bloqueada en el mismo instante del
+  /// bloqueo, aunque en segundo plano este widget siga montado un rato.
+  final LockSession session;
   final VoidCallback lockNow;
   final NotificationService notifications;
   final DesktopShell? shell;
@@ -220,6 +228,7 @@ class UnlockedSession extends StatefulWidget {
   final SetAsideDatabase setAsideDatabase;
   final DateTime Function()? clock;
   final UrlOpener? openUrl;
+  final KeepUnlocked? keepUnlocked;
 
   @override
   State<UnlockedSession> createState() => _UnlockedSessionState();
@@ -230,6 +239,9 @@ class _UnlockedSessionState extends State<UnlockedSession> {
   Object? _error;
   StreamSubscription<List<Reminder>>? _activeSub;
   StreamSubscription<NotificationAction>? _actionSub;
+  VoidCallback? _removeLockListener;
+
+  bool get _locked => widget.session.isLocked;
 
   /// Sincronización y respaldo: solo con la base real (Drift).
   SyncService? _syncService;
@@ -242,13 +254,36 @@ class _UnlockedSessionState extends State<UnlockedSession> {
   @override
   void initState() {
     super.initState();
-    _open();
+    // Al bloquear en segundo plano no se dibujan cuadros y [dispose] tarda:
+    // todo se corta y se cierra en el mismo instante del bloqueo.
+    _removeLockListener = widget.session.addLockListener(_shutdown);
+    if (!_locked) _open();
+  }
+
+  /// Corta avisos y sincronización y cierra la base. Solo actúa una vez.
+  void _shutdown() {
+    if (_disposed) return;
+    _disposed = true;
+    _openReminder.close();
+    _requests.close();
+    final sync = _syncService;
+    final syncClosed = sync?.dispose() ?? Future<void>.value();
+    _activeSub?.cancel();
+    // Sin suscripción, un toque del widget o de un aviso queda pendiente para
+    // la sesión siguiente.
+    _actionSub?.cancel();
+    widget.shell?.onQuit = null;
+    final repo = _repo;
+    if (repo != null) {
+      // Una acción a medio aplicar termina antes de cerrar la base.
+      unawaited(Future.wait([...List.of(_inFlight), syncClosed]).whenComplete(repo.close));
+    }
   }
 
   Future<void> _open() async {
     try {
       final repo = await widget.openRepository(widget.dbKey);
-      if (!mounted) {
+      if (!mounted || _locked) {
         await repo.close();
         return;
       }
@@ -274,7 +309,7 @@ class _UnlockedSessionState extends State<UnlockedSession> {
       const secure = FlutterSecureStore();
       // Copia: LockGate pone en ceros la clave original al bloquear.
       final keys = await DeviceKeys.loadOrCreate(secure, wrapKey: List<int>.of(widget.dbKey));
-      if (!mounted || _disposed) return;
+      if (!mounted || _disposed || _locked) return;
       final devices = DriftDevicesStore(repo.db);
       final service = SyncService(store: repo, keys: keys, devices: devices, addressStore: FileAddressStore.inAppSupportDir());
       _syncService = service;
@@ -304,6 +339,25 @@ class _UnlockedSessionState extends State<UnlockedSession> {
   );
   String? _pendingOpen;
 
+  /// Lo mismo para "anotar" (widget) y la revisión del domingo (su aviso).
+  late final StreamController<HomeRequest> _requests = StreamController<HomeRequest>.broadcast(
+    onListen: () {
+      final request = _pendingRequest;
+      _pendingRequest = null;
+      if (request != null) scheduleMicrotask(() => _emitRequest(request));
+    },
+  );
+  HomeRequest? _pendingRequest;
+
+  void _emitRequest(HomeRequest request) {
+    if (_requests.isClosed) return;
+    if (_requests.hasListener) {
+      _requests.add(request);
+    } else {
+      _pendingRequest = request;
+    }
+  }
+
   void _emitOpen(String id) {
     if (_openReminder.isClosed) return;
     if (_openReminder.hasListener) {
@@ -325,7 +379,10 @@ class _UnlockedSessionState extends State<UnlockedSession> {
   /// no puede hacer daño: "Hecho" solo completa si el recordatorio sigue
   /// activo y su vencimiento actual no es posterior al que avisó.
   Future<void> _onAction(ReminderRepository repo, NotificationAction a) async {
+    if (_locked) return;
     try {
+      if (a.kind == NotificationActionKind.nuevo) return _emitRequest(HomeRequest.nuevo);
+      if (a.kind == NotificationActionKind.revision) return _emitRequest(HomeRequest.revision);
       final id = a.reminderId;
       // Tocar el aviso de un recordatorio lo abre (el resumen solo abre Remi).
       if (a.kind == NotificationActionKind.abrir && id != null) {
@@ -337,7 +394,7 @@ class _UnlockedSessionState extends State<UnlockedSession> {
         final avisado = a.occurrence;
         final applies = r != null && r.isActive && (avisado == null || !r.seriesDue.isAfter(avisado));
         if (applies) {
-          if (_disposed) return; // Bloqueado a mitad de camino: llegará otra vez.
+          if (_disposed || _locked) return; // Bloqueado a mitad de camino: llegará otra vez.
           await repo.complete(id);
         }
       }
@@ -368,19 +425,9 @@ class _UnlockedSessionState extends State<UnlockedSession> {
 
   @override
   void dispose() {
-    _disposed = true;
-    _openReminder.close();
+    _removeLockListener?.call();
+    _shutdown();
     _syncUi?.dispose();
-    final sync = _syncService;
-    final syncClosed = sync?.dispose() ?? Future<void>.value();
-    _activeSub?.cancel();
-    _actionSub?.cancel();
-    widget.shell?.onQuit = null;
-    final repo = _repo;
-    if (repo != null) {
-      // Una acción a medio aplicar termina antes de cerrar la base.
-      unawaited(Future.wait([...List.of(_inFlight), syncClosed]).whenComplete(repo.close));
-    }
     super.dispose();
   }
 
@@ -395,6 +442,11 @@ class _UnlockedSessionState extends State<UnlockedSession> {
         money: repo is MoneyRepository ? repo as MoneyRepository : null,
         settings: repo is SettingsStore ? repo as SettingsStore : null,
         openReminder: _openReminder.stream,
+        requests: _requests.stream,
+        keepUnlocked: widget.keepUnlocked,
+        isLocked: () => widget.session.isLocked,
+        loadWeeklyReview: () => widget.notifications.weeklyReview,
+        setWeeklyReview: widget.notifications.setWeeklyReview,
         clock: widget.clock,
         openUrl: widget.openUrl,
         onLock: widget.lockNow,
@@ -472,7 +524,7 @@ class _UnlockedSessionState extends State<UnlockedSession> {
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (ok != true || !mounted || _locked) return;
     setState(() => _error = null);
     try {
       final movedTo = await widget.setAsideDatabase();

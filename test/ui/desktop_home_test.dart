@@ -28,7 +28,7 @@ void main() {
     // La fecha ya no va en la barra superior: queda junto al título de la lista.
     expect(find.text('sábado 12 de diciembre'), findsOneWidget);
     // Barra superior: campo de nuevo recordatorio y candado.
-    expect(find.text('Nuevo recordatorio: escribe el título y pulsa Enter'), findsOneWidget);
+    expect(find.text('Escribe una frase, como "luz 4000 el 19", y pulsa Enter'), findsOneWidget);
     expect(find.byTooltip('Bloquear Remi'), findsOneWidget);
     expect(find.textContaining('Séneca'), findsOneWidget);
     expect(find.bySemanticsLabel('Vencidos, 2'), findsOneWidget);

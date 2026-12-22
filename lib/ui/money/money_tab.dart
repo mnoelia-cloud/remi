@@ -11,6 +11,7 @@ import '../art/chains.dart';
 import '../art/glyphs.dart';
 import '../art/scenes.dart';
 import '../mobile/mobile_home.dart' show openReminderPage;
+import '../plan/plan_flow.dart';
 import '../remi_controller.dart';
 import '../views.dart';
 import '../widgets/common.dart';
@@ -110,6 +111,17 @@ class _MoneyTabState extends State<MoneyTab> {
       final summary = c.moneySummary();
       children
         ..add(_TotalsCard(summary: summary))
+        ..addAll([
+          if (planAvailable(c)) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () => startPaymentPlan(context),
+              icon: const RemiIcon(RemiGlyph.doc, size: 18),
+              label: const Text('Plan de pagos desde una foto'),
+            ),
+          ],
+        ])
         ..add(const SizedBox(height: 14))
         ..add(
           Wrap(

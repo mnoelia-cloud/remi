@@ -29,7 +29,7 @@ void main() {
 
     await tester.tap(find.text('Calendario'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Llega en la fase 4'), findsOneWidget);
+    expect(find.textContaining('Llega en la fase 5'), findsOneWidget);
 
     await tester.tap(find.text('Dinero'));
     await tester.pumpAndSettle();

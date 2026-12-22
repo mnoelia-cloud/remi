@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textos del widget: los mismos que el resumen del día. -->
+<resources>
+    <string name="remi_widget_name">Remi: tu día</string>
+    <string name="remi_widget_description">Cuántas cosas tienes para hoy y vencidas, y un botón para anotar.</string>
+    <string name="remi_widget_brand">REMI</string>
+    <string name="remi_widget_unknown">Abre Remi para ver tu día</string>
+    <string name="remi_widget_empty">Nada para hoy</string>
+    <string name="remi_widget_today">%1$d para hoy</string>
+    <string name="remi_widget_overdue_one">%1$d vencido</string>
+    <string name="remi_widget_overdue_many">%1$d vencidos</string>
+    <string name="remi_widget_add">Anotar</string>
+</resources>

@@ -7,6 +7,8 @@
 //   esté bloqueado o cerrado. Quedan guardados hasta que la app los confirma
 //   con `acknowledge`; los que no se confirmaron se vuelven a entregar.
 // - Resumen del día con "Abrir" y "Recordar a las 8:00" (lo usa DesktopShell).
+// - "Revisión del domingo" (domingos 19:00), que se puede apagar.
+// - Cantidades para el widget de Android y el toque en su botón (+).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
@@ -28,6 +30,9 @@ import 'notification_texts.dart';
 import 'ports.dart';
 import 'summary_cache.dart';
 import 'time_math.dart';
+import 'weekly_review.dart';
+import 'widget_counts.dart';
+import 'widget_port.dart';
 
 /// Lo que hizo una reprogramación.
 class RescheduleResult {
@@ -72,6 +77,8 @@ class NotificationService {
     this.frequentHorizon = const Duration(days: 14),
     this.listenToBackground = true,
     this.refreshOnResume = false,
+    this.scheduleWeeklyReview = false,
+    this.widget,
   })  : _store = store,
         summaryCache = summaryCache ?? SummaryCache(store, texts: texts);
 
@@ -82,6 +89,8 @@ class NotificationService {
         ),
         store: deviceNotifyStore(),
         refreshOnResume: true,
+        scheduleWeeklyReview: true,
+        widget: deviceWidgetPort(),
       );
 
   // Claves en el almacenamiento de los avisos (sin títulos ni montos).
@@ -89,6 +98,12 @@ class NotificationService {
   static const String pendingActionsKey = 'remi.notify.acciones';
   static const String summaryLaterKey = 'remi.notify.recordar8';
   static const String modeKey = 'remi.notify.modo';
+
+  /// Preferencia de la revisión del domingo ('no' = apagada).
+  static const String weeklyReviewKey = 'remi.notify.revisionDomingo';
+
+  /// Domingos programados (id → instante).
+  static const String reviewsKey = 'remi.notify.revisiones';
 
   /// Nombre del puerto por el que el isolate de fondo de Android le pasa los
   /// botones al isolate principal si Remi está abierto.
@@ -132,6 +147,14 @@ class NotificationService {
   /// Al volver a la app: releer la zona horaria y reprogramar ([refresh]).
   final bool refreshOnResume;
 
+  /// Programar la "Revisión del domingo" (lo activa [forDevice]; las pruebas
+  /// que solo miran avisos de recordatorios lo dejan apagado). La preferencia
+  /// de la persona es [weeklyReview].
+  final bool scheduleWeeklyReview;
+
+  /// Widget de Android; null en la PC.
+  final WidgetPort? widget;
+
   /// Se llama cuando la persona toca una notificación o "Abrir" (en la PC,
   /// DesktopShell muestra la ventana).
   VoidCallback? onOpenRequested;
@@ -146,8 +169,11 @@ class NotificationService {
   /// en [pendingActionsKey] antes de entregarlos.
   final Map<String, NotificationAction> _unacked = {};
 
-  /// "Abrir" que llegaron sin nadie escuchando (no hace falta guardarlas).
+  /// "Abrir", "nuevo" y "revisión" que llegaron sin nadie escuchando (no hace
+  /// falta guardarlas).
   final List<NotificationAction> _openRequests = [];
+
+  StreamSubscription<Uri?>? _widgetSub;
 
   /// Ids ya entregados a los oyentes de ahora. Se vacía cuando dejan de
   /// escuchar: el próximo oyente recibe otra vez lo que no se confirmó.
@@ -176,13 +202,15 @@ class NotificationService {
   /// Almacenamiento de los avisos (DesktopShell usa el mismo).
   KeyValueStore get store => _store;
 
-  /// "Hecho", "Posponer 1 h" y "Abrir".
+  /// "Hecho", "Posponer 1 h", "Abrir", "nuevo" (botón + del widget) y
+  /// "revisión" (aviso del domingo).
   ///
   /// - Escucha cuando la base esté abierta y deja de escuchar al bloquear.
   /// - Hecho y posponer quedan guardados hasta que la app llama a
   ///   [acknowledge]. Los que llegaron sin nadie escuchando, y los entregados
   ///   pero sin confirmar, llegan al próximo oyente (al desbloquear).
-  /// - "Abrir" llega una sola vez y no se confirma.
+  /// - "Abrir", "nuevo" y "revisión" llegan una sola vez y no se confirman.
+  ///   Con Remi bloqueado o cerrado quedan esperando a quien escuche.
   Stream<NotificationAction> get onAction => _actions.stream;
 
   /// Prepara el plugin, la zona horaria y lo guardado. Llamar una vez al
@@ -213,7 +241,11 @@ class NotificationService {
         debugPrint('Remi avisos: no se pudieron iniciar (${e.runtimeType}).');
       }
     });
+    // El widget no depende del plugin de avisos.
+    await _listenToWidget();
+    await _enqueue(_publishWidget);
     if (!_ready) return;
+    await _enqueue(_syncReviews);
     try {
       final launch = await _platform.launchResponse();
       if (launch != null) _onResponse(launch);
@@ -274,9 +306,32 @@ class NotificationService {
   Future<RescheduleResult> refresh() async {
     await _enqueue(_reloadLocation);
     final latest = _latest;
-    if (latest == null) return const RescheduleResult();
+    if (latest == null) {
+      // Bloqueado desde que se abrió: igual se completan los domingos y el
+      // widget.
+      await _enqueue(() async {
+        await _syncReviews();
+        await _publishWidget();
+      });
+      return const RescheduleResult();
+    }
     return reschedule(latest);
   }
+
+  /// Revisión del domingo: activada salvo que la persona la apague.
+  Future<bool> get weeklyReview async {
+    try {
+      return await _store.read(weeklyReviewKey) != 'no';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Guarda la preferencia y programa o cancela los domingos en el momento.
+  Future<void> setWeeklyReview(bool enabled) => _enqueue(() async {
+        await _store.write(weeklyReviewKey, enabled ? 'si' : 'no');
+        await _syncReviews();
+      });
 
   /// Muestra ya el resumen del día con "Abrir" y "Recordar a las 8:00". Usa
   /// [summaryCache], así funciona con Remi bloqueado.
@@ -327,6 +382,9 @@ class NotificationService {
             if (e.atMs > nowMs) id,
           ...?(await _platform.pendingIds())?.where(NotificationIds.isManaged),
           NotificationIds.summaryLater,
+          for (final MapEntry(key: id, value: at)
+              in decodeReviews(await _store.read(reviewsKey)).entries)
+            if (at > nowMs) id,
         };
         for (final id in ids) {
           await _ignoreErrors(() => _platform.cancel(id));
@@ -334,6 +392,7 @@ class NotificationService {
         _ledger = {};
         await _store.write(ledgerKey, NoticeLedger.encode(_ledger));
         await _store.delete(summaryLaterKey);
+        await _store.delete(reviewsKey);
       });
 
   /// Deja de escuchar el isolate de fondo y la app, y cierra [onAction].
@@ -345,6 +404,8 @@ class NotificationService {
     }
     _lifecycle?.dispose();
     _lifecycle = null;
+    await _widgetSub?.cancel();
+    _widgetSub = null;
     await _tail;
     await _actions.close();
   }
@@ -423,6 +484,11 @@ class NotificationService {
       final nowMs = toInstant(now, _location).millisecondsSinceEpoch;
       final reminders = _latest ?? const <Reminder>[];
       await _ignoreErrors(() => summaryCache.save(reminders));
+      // Con Remi bloqueado, `refresh` usa una lista vieja: los "Hecho" sin
+      // confirmar se vuelven a descontar para que no reaparezcan en el resumen
+      // ni en el widget.
+      await _ignoreErrors(_discountPendingDone);
+      await _publishWidget();
 
       var rescheduleAll = false;
       await _ignoreErrors(() async {
@@ -489,6 +555,7 @@ class NotificationService {
       _ledger = ledger;
       await _store.write(ledgerKey, NoticeLedger.encode(_ledger));
       await _ignoreErrors(() => _refreshSummaryLater(now, nowMs));
+      await _syncReviews(force: rescheduleAll);
       return RescheduleResult(
         scheduled: scheduled,
         cancelled: cancelled,
@@ -500,6 +567,107 @@ class NotificationService {
       debugPrint('Remi avisos: no se pudo reprogramar (${e.runtimeType}).');
       return const RescheduleResult(failed: 1);
     }
+  }
+
+  Future<void> _discountPendingDone() async {
+    await _mergeStoredActions();
+    for (final a in _unacked.values.toList()) {
+      final id = a.reminderId;
+      final occurrence = a.occurrence;
+      // Sin vencimiento no se sabe si ya se descontó.
+      if (a.kind != NotificationActionKind.hecho || id == null || occurrence == null) continue;
+      await summaryCache.markDone(id, occurrence: occurrence, now: a.at);
+    }
+  }
+
+  /// Programa los próximos domingos (o los cancela si la persona apagó la
+  /// revisión). Con [force] vuelve a programar aunque no haya cambios (cambió
+  /// el permiso de alarmas exactas). Nunca lanza errores.
+  Future<void> _syncReviews({bool force = false}) async {
+    if (!_ready || !scheduleWeeklyReview) return;
+    await _ignoreErrors(() async {
+      final now = _clock();
+      final nowMs = toInstant(now, _location).millisecondsSinceEpoch;
+      final desired = <int, DateTime>{
+        if (await weeklyReview)
+          for (final sunday in upcomingReviews(now)) reviewId(sunday): sunday,
+      };
+      final stored = decodeReviews(await _store.read(reviewsKey));
+      final pending = await _platform.pendingIds();
+      final next = <int, int>{};
+      // Sobran: solo los que todavía no sonaron (cancelar uno que ya sonó
+      // borraría la notificación que se está viendo).
+      final extra = <int>{
+        for (final MapEntry(key: id, value: at) in stored.entries)
+          if (!desired.containsKey(id) && at > nowMs) id,
+        ...?pending?.where((id) => isReviewId(id) && !desired.containsKey(id)),
+      };
+      for (final id in extra) {
+        try {
+          await _platform.cancel(id);
+        } catch (_) {
+          next[id] = stored[id] ?? nowMs + 1; // Se reintenta la próxima vez.
+        }
+      }
+      for (final MapEntry(key: id, value: sunday) in desired.entries) {
+        final at = toInstant(sunday, _location);
+        final ms = at.millisecondsSinceEpoch;
+        final present = pending == null || pending.contains(id);
+        if (!force && stored[id] == ms && present) {
+          next[id] = ms;
+          continue;
+        }
+        await _ignoreErrors(() async {
+          // Windows duplica un id que se programa dos veces.
+          if ((stored[id] ?? 0) > nowMs || (pending?.contains(id) ?? false)) {
+            await _platform.cancel(id);
+          }
+          await _platform.schedule(Notice(
+            id: id,
+            at: at,
+            title: NotificationTexts.reviewTitle,
+            body: NotificationTexts.reviewBody,
+            payload: NotificationPayloads.review,
+            style: NoticeStyle.review,
+          ));
+          next[id] = ms;
+        });
+      }
+      await _store.write(reviewsKey, encodeReviews(next));
+    });
+  }
+
+  /// Cantidades para el widget, a partir de lo guardado para el resumen.
+  Future<void> _publishWidget() => _publishTo(widget, summaryCache, _clock());
+
+  static Future<void> _publishTo(WidgetPort? port, SummaryCache cache, DateTime now) async {
+    if (port == null) return;
+    await _ignoreErrors(() async {
+      final dues = await cache.load();
+      if (dues == null) return;
+      await port.publish(encodeWidgetCounts(widgetCounts(dues, now)));
+    });
+  }
+
+  Future<void> _listenToWidget() async {
+    final port = widget;
+    if (port == null) return;
+    await _ignoreErrors(() async {
+      _widgetSub = port.clicks.listen(_onWidgetUri, onError: (Object _) {});
+    });
+    await _ignoreErrors(() async => _onWidgetUri(await port.launchUri()));
+  }
+
+  /// Solo se acepta la Uri exacta del botón (+): cualquier otra app puede
+  /// mandar un intent a la actividad, y esto no hace más que abrir "anotar"
+  /// después de desbloquear. Tocar el resto del widget solo abre Remi.
+  void _onWidgetUri(Uri? uri) {
+    if (uri?.toString() != kWidgetNewUri) return;
+    _openRequested(NotificationAction(
+      NotificationActionKind.nuevo,
+      at: _clock(),
+      id: NotificationAction.newId(),
+    ));
   }
 
   /// Si hay un "Recordar a las 8:00" pendiente, actualiza sus números.
@@ -556,6 +724,8 @@ class NotificationService {
       case ResponseKind.resumen:
       case ResponseKind.abrir:
         _openRequested(action(NotificationActionKind.abrir));
+      case ResponseKind.revision:
+        _openRequested(action(NotificationActionKind.revision));
       case ResponseKind.recordar8:
         await _scheduleSummaryLater(
           _platform,
@@ -575,6 +745,7 @@ class NotificationService {
         });
         await _ignoreErrors(
             () => summaryCache.markDone(id, occurrence: response.occurrence, now: now));
+        await _publishWidget();
         await _deliver();
         await _ignoreErrors(() => _refreshSummaryLater(now, _nowMs()));
       case ResponseKind.posponer:
@@ -601,6 +772,10 @@ class NotificationService {
     if (_actions.hasListener) {
       _actions.add(action);
     } else {
+      // Tocar (+) o el aviso varias veces estando bloqueado abre una sola vez.
+      if (!action.needsAcknowledge && action.reminderId == null) {
+        _openRequests.removeWhere((a) => a.kind == action.kind && a.reminderId == null);
+      }
       _openRequests.add(action);
     }
     onOpenRequested?.call();
@@ -685,6 +860,7 @@ class NotificationService {
     NowFn clock = DateTime.now,
     NotificationTexts texts = const NotificationTexts(),
     String? actionId,
+    WidgetPort? widget,
   }) async {
     final now = clock();
     final nowUtc = tz.TZDateTime.from(now, tz.UTC);
@@ -702,8 +878,10 @@ class NotificationService {
         final ledger = NoticeLedger.decode(await store.read(ledgerKey));
         await _cancelCurrent(platform, ledger, id, nowUtc.millisecondsSinceEpoch);
         await store.write(ledgerKey, NoticeLedger.encode(ledger));
-        await _ignoreErrors(() => SummaryCache(store, texts: texts)
-            .markDone(id, occurrence: response.occurrence, now: now));
+        final cache = SummaryCache(store, texts: texts);
+        await _ignoreErrors(
+            () => cache.markDone(id, occurrence: response.occurrence, now: now));
+        await _publishTo(widget, cache, now);
       case ResponseKind.posponer when id != null:
         await _storeAction(store, action(NotificationActionKind.posponer));
         final ledger = NoticeLedger.decode(await store.read(ledgerKey));
@@ -869,5 +1047,6 @@ Future<void> remiNotificationBackgroundHandler(NotificationResponse response) as
     platform: platform,
     store: deviceNotifyStore(),
     actionId: actionId,
+    widget: deviceWidgetPort(),
   );
 }

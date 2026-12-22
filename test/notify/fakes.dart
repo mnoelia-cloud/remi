@@ -1,10 +1,13 @@
 // Falsos para probar lib/notify sin plugins, sin bandeja y sin schtasks.
+import 'dart:async';
+
 import 'package:remi/domain/models.dart';
 import 'package:remi/notify/desktop_ports.dart';
 import 'package:remi/notify/notification_action.dart';
 import 'package:remi/notify/notification_plan.dart';
 import 'package:remi/notify/notification_platform.dart';
 import 'package:remi/notify/ports.dart';
+import 'package:remi/notify/widget_port.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -248,6 +251,23 @@ class FakeStartupPort implements StartupPort {
     this.enabled = enabled;
     return true;
   }
+}
+
+class FakeWidgetPort implements WidgetPort {
+  final List<String> published = [];
+  Uri? launch;
+  final StreamController<Uri?> taps = StreamController<Uri?>.broadcast();
+
+  @override
+  Future<void> publish(String data) async {
+    if (published.lastOrNull != data) published.add(data);
+  }
+
+  @override
+  Future<Uri?> launchUri() async => launch;
+
+  @override
+  Stream<Uri?> get clicks => taps.stream;
 }
 
 /// Espera a que se procesen las tareas encoladas del servicio.

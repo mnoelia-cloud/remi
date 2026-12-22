@@ -16,8 +16,12 @@ import '../../domain/models.dart';
 import '../../theme/tokens.dart';
 import '../actions.dart';
 import '../art/glyphs.dart';
+import '../extras/today_extras.dart';
 import '../money/people_screen.dart';
+import '../quick/quick_actions.dart';
 import '../remi_controller.dart';
+import '../requests.dart';
+import '../review/review_screen.dart';
 import '../sync/sync_screen.dart';
 import '../views.dart';
 import '../widgets/common.dart';
@@ -163,8 +167,14 @@ class _DesktopHomeState extends State<DesktopHome> {
     });
   }
 
-  void _newReminder([String? title]) =>
-      openEditor(context, initialTitle: title, onSaved: (r) => _select(r.id));
+  /// Botón (+) y campo de arriba: la frase se interpreta y se revisa en el editor.
+  void _newReminder([String? text]) => openQuickText(context, text ?? '', onSaved: (r) => _select(r.id));
+
+  /// Desde la Revisión: vuelve y muestra el detalle.
+  void _openFromReview(BuildContext review, Reminder r) {
+    Navigator.of(review).pop();
+    _open(r);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -213,6 +223,8 @@ class _DesktopHomeState extends State<DesktopHome> {
       fmt: c.moneyLabel,
     );
     _openRequested(c);
+    handleHomeRequest(context, c, onOpen: _openFromReview, onSaved: (r) => _select(r.id));
+    void review() => openReview(this.context, _openFromReview);
     final threePanes = m.mode == DesktopMode.threePanes;
     final selectedId = _userChose
         ? _selectedId
@@ -236,6 +248,19 @@ class _DesktopHomeState extends State<DesktopHome> {
         onToggleDone: _toggle,
         onNew: _newReminder,
         coverHeight: m.coverHeight,
+        header: _view != HomeView.hoy
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const StreakLine(),
+                    // Con el contexto del panel: avisos y diálogos como el resto.
+                    SuggestionCard(onOpen: _open),
+                  ],
+                ),
+              ),
       );
       body = switch (m.mode) {
         DesktopMode.threePanes => Row(
@@ -251,6 +276,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                   pictureHeight: m.sidePictureHeight,
                   onPeople: people,
                   onSync: sync,
+                  onReview: review,
                 ),
               ),
             ),
@@ -266,7 +292,7 @@ class _DesktopHomeState extends State<DesktopHome> {
           children: [
             SizedBox(
               width: m.sidebarWidth,
-              child: _withBorder(DesktopSidebar(view: _view, now: now, onView: _setView, compact: true, onPeople: people, onSync: sync)),
+              child: _withBorder(DesktopSidebar(view: _view, now: now, onView: _setView, compact: true, onPeople: people, onSync: sync, onReview: review)),
             ),
             Expanded(child: list),
           ],
@@ -323,6 +349,10 @@ class _DesktopHomeState extends State<DesktopHome> {
               onSync: () {
                 _scaffold.currentState?.closeDrawer();
                 sync();
+              },
+              onReview: () {
+                _scaffold.currentState?.closeDrawer();
+                review();
               },
               onPeople: people == null
                   ? null

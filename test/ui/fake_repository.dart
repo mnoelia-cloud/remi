@@ -9,7 +9,7 @@ import 'package:remi/domain/money.dart';
 import 'package:remi/domain/recurrence.dart';
 import 'package:remi/domain/repository.dart';
 
-class FakeReminderRepository implements ReminderRepository, MoneyRepository, SettingsStore {
+class FakeReminderRepository implements BatchReminderRepository, MoneyRepository, SettingsStore {
   FakeReminderRepository([
     Iterable<Reminder> initial = const [],
     Iterable<Person> people = const [],
@@ -120,6 +120,23 @@ class FakeReminderRepository implements ReminderRepository, MoneyRepository, Set
     if (failSaves) throw StateError('falla de prueba');
     final saved = reminder.copyWith(updatedAt: DateTime.utc(2026, 12, 12), originDevice: 'prueba');
     _items[saved.id] = saved;
+    _changed();
+    return saved;
+  }
+
+  /// Todos o ninguno, con un solo aviso al final.
+  @override
+  Future<List<Reminder>> saveAll(List<Reminder> reminders) async {
+    calls.add('saveAll:${reminders.length}');
+    final hold = holdSaves;
+    if (hold != null) await hold.future;
+    if (failSaves) throw StateError('falla de prueba');
+    final saved = [
+      for (final r in reminders) r.copyWith(updatedAt: DateTime.utc(2026, 12, 12), originDevice: 'prueba'),
+    ];
+    for (final r in saved) {
+      _items[r.id] = r;
+    }
     _changed();
     return saved;
   }

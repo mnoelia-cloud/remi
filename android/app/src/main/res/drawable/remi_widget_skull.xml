@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La calavera propia de Remi (el mismo trazo que SkullPainter.skullPath). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="33dp"
+    android:viewportWidth="100"
+    android:viewportHeight="110">
+    <path
+        android:fillColor="@color/remi_widget_bone"
+        android:fillType="evenOdd"
+        android:pathData="M50,4 C23,4 8,23 8,48 c0,15 6,26 15,32 l0,14 c0,5 4,9 9,9 l36,0 c5,0 9,-4 9,-9 L77,80 c9,-6 15,-17 15,-32 C92,23 77,4 50,4 Z M20,49 l24,6 l-2,13 c-6,5 -17,3 -22,-4 Z M80,49 l-24,6 l2,13 c6,5 17,3 22,-4 Z M50,72 l-7,13 l14,0 Z M28,90 h44 v3 h-44 Z M34,93 h4 v12 h-4 Z M43,93 h4 v12 h-4 Z M53,93 h4 v12 h-4 Z M62,93 h4 v12 h-4 Z" />
+</vector>

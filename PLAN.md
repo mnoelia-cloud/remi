@@ -294,7 +294,7 @@ Termina cuando, en la PC y en el S25:
     - Personas y Pagos tienen sellos y borrado lógico.
   - **Prueba inestable:** `money_encrypted_db_flow_test.dart` falló una vez con la PC muy cargada; sola y en la corrida siguiente pasó.
 
-## Fase 3 · Sincronización y respaldo (terminada, falta probar a mano)
+## Fase 3 · Sincronización y respaldo (terminada)
 
 Termina cuando la PC y el S25 se emparejan por QR, se sincronizan por el Wi-Fi de casa con cambios cifrados de punta a punta y el respaldo cifrado se puede crear y restaurar. Todo con pruebas que pasen y la revisión de reviewer sin hallazgos graves.
 
@@ -381,15 +381,92 @@ Termina cuando la PC y el S25 se emparejan por QR, se sincronizan por el Wi-Fi d
   - Reloj del dispositivo con más de 5 min de desfase: los valores convergen, pero los sellos quedan distintos hasta que se acerquen.
   - Fase 4: plan de pagos desde una foto (ver notas del ejemplo real).
 
+## Fase 4 · Comodidad (terminada, falta probar a mano)
+
+Termina cuando: en la PC y el S25 se anota escribiendo una frase; en el S25 una foto de la tabla de cuotas crea las deudas tras revisarlas; el widget del S25 muestra las cantidades; y Remi ofrece sugerencias, cuenta la racha y avisa la revisión del domingo. Con pruebas que pasen y reviewer sin hallazgos graves.
+
+### Decisiones de la persona (22 dic 2026)
+- **Entran:** plan de pagos desde una foto, escritura rápida, widget del S25, sugerencias y racha.
+- **Quedan para una fase 5:** atajos de PC, calendario, y medicinas, documentos y prestados con detalles propios.
+- **Widget:** **solo cantidades** ("3 para hoy · 2 vencidos") y un botón (+). Sin títulos, nombres ni montos.
+- **Sugerencias:** "hacerlo mensual", "vencidos viejos" y "revisión del domingo".
+- **Racha:** días seguidos sin nada vencido.
+- **"Bloquear ahora"** en Android **no** pide la huella al instante: queda la pantalla de bloqueo y se toca el botón.
+- **Fotos:** el mismo formato de tabla que el ejemplo, con distinta cantidad de cuotas.
+- La fase 3 se probó a mano y funciona.
+
+### Decisiones del líder
+- **Foto y bloqueo:** abrir la cámara o la galería manda Remi a segundo plano y eso bloquea. Se agrega una **pausa acotada** del bloqueo al minimizar, solo mientras está abierto ese selector (máximo 2 minutos; vencido el plazo, al volver se bloquea). El bloqueo por inactividad no cambia.
+- La foto de la cámara es un temporal que se **borra** tras leerla, también si falla o se cancela. Una foto de la galería no se toca (la copia temporal sí se borra).
+- **Racha y sugerencias descartadas** son de cada dispositivo (`SettingsStore`, no se sincronizan). Sin cambio de esquema.
+- **Escritura rápida** nunca guarda sola: llena el editor para revisar.
+- **"Vencidos viejos"** (más de 14 días): en deudas y facturas ofrece posponer o ver, nunca borrar.
+- Todo corre en el equipo: ML Kit con el modelo incluido, sin descargas ni telemetría.
+
+### Paquetes (gratuitos, sin internet; los agrega el líder antes de empezar)
+`google_mlkit_text_recognition` (OCR local, alfabeto latino), `image_picker` (cámara o galería), `home_widget` (datos y refresco del widget, también desde el isolate de fondo).
+
+### Contrato nuevo
+
+**data-engineer** (Dart puro, sin paquetes nuevos):
+- `lib/domain/quick_parse.dart`: `QuickEntry parseQuick(String text, DateTime now, {List<Person> people = const []})`. `QuickEntry`: `type`, `title`, `due`, `allDay`, `repeat`, `amountCents?`, `currency`, `personId?`, `personName?` (persona escrita que todavía no existe), `listName`. Sin fecha en la frase: hoy, todo el día.
+- `lib/domain/payment_plan.dart`: `OcrWord(text, left, top, right, bottom)`; `PaymentPlan parsePaymentPlan(List<OcrWord> words, {required DateTime now})`; `PaymentPlan` (`rows`, `loanCents?`, `loanDate?`, `totalCents?`, `proposedDay`, `problems`); `PlanRow` (`number`, `capitalCents?`, `interestCents?`, `installmentCents?`, `month?`, `year?`, `problems`); `PaymentPlan validatePlan(PaymentPlan)` para volver a comprobar tras corregir; `List<Reminder> planReminders(PaymentPlan plan, {required ReminderType type, required String currency, String? personId, required String title, required int day, required String Function() newId, required DateTime now})`: una deuda (o factura sin repetición) por cuota.
+- `lib/domain/suggestions.dart`: `Suggestion` (`key` estable, `kind`: `mensual` | `vencidoViejo`, `reminderIds`), `List<Suggestion> suggestionsFor(List<Reminder> all, DateTime now, {Set<String> dismissed})`.
+- `lib/domain/streak.dart`: `StreakState` (`since?`, `best`), `StreakState updateStreak(StreakState previous, {required bool hasOverdue, required DateTime now})`, `int streakDays(StreakState s, DateTime now)`, ida y vuelta a texto para `SettingsStore`.
+
+**security-sync-engineer:**
+- `LockController.pauseBackgroundLock<T>(Future<T> Function() action, {Duration max = const Duration(minutes: 2)})`: la pausa de arriba. Siempre se levanta, también si `action` falla.
+- "Bloquear ahora" (bloqueo pedido por la persona) no lanza la huella solo; el bloqueo automático y la apertura de la app siguen como hoy.
+
+**notifications-engineer:**
+- Widget de Android (`AppWidgetProvider` en Kotlin + XML) con los colores del tema y la calavera propia. A partir de `reschedule` guarda **solo cantidades por día** para los próximos 30 días (`{fecha: [hoy, vencidos]}`); pasado ese plazo o sin datos, "Abre Remi para ver tu día". También se actualiza con "Hecho" tocado con Remi bloqueado. El botón (+) abre Remi en anotar (`NotificationActionKind.nuevo`, se entrega tras desbloquear); tocar el resto solo abre Remi.
+- Revisión del domingo: aviso semanal a las 19:00, texto discreto "Revisión del domingo", en Android y Windows, que se puede apagar (`weeklyReview`); al tocarlo, `NotificationActionKind.revision`.
+- Manifiesto: el receptor del widget y lo que pidan los paquetes nuevos, sin telemetría ni permisos de más. Informar lo que agrega cada paquete.
+
+**ui-builder:**
+- **Escritura rápida:** campo en Hoy (celular) y arriba de la lista (PC); Enter abre el editor lleno. Persona nueva: se ofrece crearla.
+- **Plan de pagos** (solo Android; en la PC no aparece): botón en Dinero → cámara o galería → lectura → **tabla para revisar y corregir** (filas con problemas en rojo), tipo ("Debo" por omisión), moneda (ARS), persona, título y día para todas → crear, con Deshacer. Con filas que no cuadran se guarda solo tras confirmarlo. Interfaz `PhotoReader` (falsa en pruebas) con la real (image_picker + ML Kit) en `lib/ui/plan/`; probar las orientaciones 0°, 90° y 270° y quedarse con la que lea más filas válidas; borrar los temporales. `RemiHome` recibe `Future<T> Function<T>(Future<T> Function())? keepUnlocked` para envolver el selector.
+- **Sugerencias y racha:** tarjeta discreta en Hoy (aceptar, o "No, gracias"; lo descartado no vuelve) y la racha a la vista; pantalla de **Revisión** (vencidos y próxima semana), que se abre desde el aviso y desde Ajustes; interruptor "Revisión del domingo" en Ajustes.
+- `RemiHome` recibe `Stream<HomeRequest>? requests` (`nuevo`, `revision`).
+- Pruebas de widgets en `test/ui/`.
+
+**líder:** paquetes, unión en `lib/app/` (pausa del bloqueo, acciones `nuevo` y `revision`), compilar, revisar el manifiesto fusionado, instalar.
+
+**qa-tester:** flujos en `test/flows/`: anotar por frase, plan de pagos con lector falso (con fila mala), Deshacer, sugerencias, racha, revisión desde el aviso, pausa del bloqueo.
+
+**reviewer:** datos sensibles en el widget, registros y temporales; la pausa del bloqueo; manifiesto de los paquetes nuevos (sin telemetría); costo $0.
+
+### Reglas de la foto
+Ver "Plan de pagos desde una foto: notas del ejemplo real" más abajo. Las pruebas usan **tablas inventadas** (palabras con cajas): el repositorio es público y la foto real no se sube.
+
+### Orden
+data-engineer → security-sync-engineer → notifications-engineer → ui-builder → líder (unión) → qa-tester → reviewer → correcciones, de a uno.
+
+### Estado (22 dic 2026)
+- Constructores, qa-tester, reviewer y una ronda de correcciones terminados: **1324 pruebas pasan** y `flutter analyze` sin problemas. Sin cambio de esquema.
+- **Qué quedó:**
+  - Escritura rápida (abre el editor lleno, nunca guarda sola), plan de pagos desde una foto, widget de Android con solo cantidades, sugerencias, racha y revisión del domingo.
+  - La pausa del bloqueo cubre la cámara, la galería y el selector del respaldo.
+  - **El bloqueo es efectivo al instante** (`LockSession`): en segundo plano Flutter no dibuja cuadros, así que la base se cierra al bloquear y la UI comprueba `isLocked` tras cada `await`.
+  - La revisión avisa las cuotas ya vencidas (omitirlas o crearlas) y las guarda en una sola transacción.
+- **Compilación de Android:** `org.gradle.jvmargs` bajó a 2 GB (la PC tiene 6 GB) y `lintVital` está apagado porque se caía en `image_picker_android` con JDK 17.
+- **Pendiente:**
+  - **Pruebas a mano en el S25:** foto real (derecha, girada, con sombra) y elegida de la galería; tardar más de 2 minutos en la cámara; restaurar un respaldo; widget y su (+); aviso del domingo; que el OCR y el escáner lean en el APK release.
+  - La racha puede cortarse en el celular si algo se marcó hecho en la PC y todavía no se sincronizó.
+  - Ya pasaba antes: minimizar mientras se comprueba el PIN puede dejar Remi abierto en segundo plano hasta el bloqueo por inactividad.
+  - Dos montos de la foto de ejemplo quedaron en el historial de Git (commit de la fase 3); ya no están en los archivos.
+  - Escritura rápida: no entiende "cada 8 horas" ni cifras en letras.
+
 ## Fases siguientes (resumen)
 3. **Sincronización y respaldo (hecha):** emparejar por QR (X25519), mDNS, cambios campo por campo (gana el más reciente), solo en redes privadas; respaldo cifrado (Argon2id + AES-256-GCM).
-4. **Comodidad:** **plan de pagos desde una foto** (OCR local en el S25 con ML Kit, reglas propias que sacan cuotas, fechas y montos, tabla para revisar y corregir antes de crear una "Debo" por cuota o una factura mensual con fecha de fin; la foto no se guarda; la persona aporta fotos de ejemplo para ajustar las reglas; en la PC llega por sincronización), escritura rápida por reglas (sin IA de pago), atajos de PC (Ctrl+N, Ctrl+K, Ctrl+Alt+R), calendario, medicinas, documentos, prestados, widget del S25, sugerencias.
+4. **Comodidad (hecha):** plan de pagos desde una foto, escritura rápida, widget del S25, sugerencias y racha.
+5. **Más adelante:** atajos de PC (Ctrl+N, Ctrl+K, Ctrl+Alt+R), calendario, medicinas, documentos y prestados.
 
 
 ### Plan de pagos desde una foto: notas del ejemplo real (21 dic 2026)
 La foto de ejemplo es una tabla de préstamo de 18 cuotas con cabecera (año, socio, monto del préstamo, fecha del préstamo, tasa) y columnas N.º de cuota, Capital, Interés, Cuota, Fecha y Firma. Lo que hay que resolver:
 - **Foto girada 90° y con sombras:** probar la orientación antes de leer y agrupar las palabras en filas por la posición vertical de cada una (cajas del OCR), no por el orden en que el OCR las devuelve.
-- **Números en formato argentino** (`1.234.567,00`, `45.678,90`): miles con punto y decimales con coma.
+- **Números en formato argentino** (por ejemplo `1.234.567,00`): miles con punto y decimales con coma.
 - **Qué monto se crea:** la columna **Cuota**, no Capital. Las cuotas **bajan** cada mes (capital fijo e interés decreciente), así que son cuotas distintas y no una factura repetida: una "Debo" por cuota. La fila **total** no es una cuota.
 - **Fechas solo con el mes** ("DICIEMBRE", "ENERO"): sin día ni año. Se deduce el año contando desde la primera cuota (diciembre de 2026, enero pasa a 2027...) y se propone el día de la fecha del préstamo (aquí el 20), que la persona puede cambiar para todas a la vez.
 - **Control contra errores de OCR:** por fila, capital + interés = cuota; la suma de las cuotas = la fila total; la suma del capital = el monto del préstamo. Una fila que no cuadra se marca en rojo para corregirla a mano antes de guardar.

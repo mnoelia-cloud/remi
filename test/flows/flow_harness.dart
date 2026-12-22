@@ -35,6 +35,7 @@ export '../notify/fakes.dart'
         FakeNotificationPlatform,
         FakeStartupPort,
         FakeTrayPort,
+        FakeWidgetPort,
         FakeWindowPort,
         initTimeZones;
 
@@ -388,6 +389,8 @@ class Harness {
     MemoryVault? vault,
     FakeClock? securityClock,
     ShiftClock? clock,
+    this.widgetPort,
+    this.weeklyReview = false,
   })  : biometrics = biometrics ?? FakeBiometrics(available: false),
         secureStore = secureStore ?? MemorySecureStore(),
         backup = backup ?? MemoryBackupStore(),
@@ -398,6 +401,12 @@ class Harness {
 
   final SecurityPlatform platform;
   final FakeBiometrics biometrics;
+
+  /// Widget de Android falso (null = sin widget, como en la PC).
+  final FakeWidgetPort? widgetPort;
+
+  /// Programar la "Revisión del domingo", como el servicio real.
+  final bool weeklyReview;
 
   /// Almacenamiento seguro de la seguridad (DPAPI / Keystore de mentira).
   final MemorySecureStore secureStore;
@@ -423,6 +432,8 @@ class Harness {
     store: notifyStore,
     clock: clock.call,
     listenToBackground: false,
+    scheduleWeeklyReview: weeklyReview,
+    widget: widgetPort,
   );
 
   FakeWindowPort? window;
@@ -480,6 +491,7 @@ Future<void> pumpApp(
   SetAsideDatabase? setAsideDatabase,
   Duration? autoLockAfter = const Duration(minutes: 5),
   bool withShell = false,
+  DateTime Function()? appClock,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -493,6 +505,7 @@ Future<void> pumpApp(
     // Nunca el real: renombraría la base de esta PC.
     setAsideDatabase: setAsideDatabase ?? h.fakeSetAside,
     autoLockAfter: autoLockAfter,
+    clock: appClock,
   ));
   await settle(tester);
 }

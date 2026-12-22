@@ -1,5 +1,5 @@
 // Celular (ancho < 1000): pestañas Hoy · Calendario · (+) · Dinero · Ajustes.
-// Calendario (fase 4) solo muestra un aviso por ahora.
+// Calendario (fase 5) solo muestra un aviso por ahora.
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models.dart';
@@ -9,14 +9,20 @@ import '../actions.dart';
 import '../art/chains.dart';
 import '../art/glyphs.dart';
 import '../art/scenes.dart';
+import '../extras/today_extras.dart';
 import '../format.dart';
 import '../money/money_tab.dart';
 import '../money/people_screen.dart';
+import '../quick/quick_actions.dart';
 import '../remi_controller.dart';
+import '../requests.dart';
+import '../review/review_screen.dart';
+import '../review/weekly_review_switch.dart';
 import '../sync/backup_section.dart';
 import '../sync/sync_section.dart';
 import '../views.dart';
 import '../widgets/common.dart';
+import '../widgets/quick_add_field.dart';
 import '../widgets/reminder_detail.dart';
 import '../widgets/reminder_row.dart';
 
@@ -46,14 +52,16 @@ class _MobileHomeState extends State<MobileHome> {
 
   @override
   Widget build(BuildContext context) {
-    _openRequested(RemiScope.of(context));
+    final c = RemiScope.of(context);
+    _openRequested(c);
+    handleHomeRequest(context, c, onOpen: openReminderPage);
     final body = switch (_tab) {
       0 => const TodayTab(),
       1 => const ComingSoonTab(
         title: 'Calendario',
         scene: RemiScene.roof,
         quote: Quote('Ninguna gran cosa se hace de repente.', 'Epicteto'),
-        message: 'El mes con un punto por cada tipo de recordatorio. Llega en la fase 4.',
+        message: 'El mes con un punto por cada tipo de recordatorio. Llega en la fase 5.',
       ),
       2 => const MoneyTab(),
       _ => const SettingsTab(),
@@ -236,7 +244,9 @@ class TodayTab extends StatelessWidget {
               Text(capitalize(longDate(now)), style: t.bodyLarge!.copyWith(color: RemiColors.muted)),
               const SizedBox(height: 4),
               QuoteText(content.quote),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
+              QuickAddField(onSubmit: (text) => openQuickText(context, text ?? '')),
+              const SizedBox(height: 10),
               if (c.failed)
                 const EmptyNote('No se pudieron leer los recordatorios.')
               else ...[
@@ -256,9 +266,11 @@ class TodayTab extends StatelessWidget {
                             : '${summary.proximos.length} en los próximos 30 días',
                         style: t.bodyMedium!.copyWith(color: RemiColors.muted),
                       ),
+                      const StreakLine(),
                     ],
                   ),
                 ),
+                SuggestionCard(onOpen: (r) => openReminderPage(context, r)),
                 if (content.isEmpty)
                   const EmptyNote('Nada por aquí. Todo al día.')
                 else
@@ -303,7 +315,7 @@ class ReminderDetailPage extends StatelessWidget {
       // Se borró (por ejemplo desde el editor): vuelve a la lista.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         // Primero ver si sigue montada (al bloquear se quita sin animación).
-        if (!context.mounted) return;
+        if (!context.mounted || c.isDisposed) return;
         final nav = Navigator.maybeOf(context);
         if (nav != null && nav.canPop()) nav.pop();
       });
@@ -442,6 +454,18 @@ class SettingsTab extends StatelessWidget {
               ],
               const GroupHeader('Avisos'),
               row('Notificaciones', 'Discretas: solo cantidades, sin nombres ni montos'),
+              const WeeklyReviewSwitch(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                minTileHeight: 48,
+                leading: const RemiIcon(RemiGlyph.task, size: 20, color: RemiColors.muted),
+                title: Text('Revisión', style: t.bodyLarge),
+                subtitle: Text(
+                  'Lo vencido y la próxima semana',
+                  style: t.bodyMedium!.copyWith(color: RemiColors.muted),
+                ),
+                onTap: () => openReview(context, openReminderPage),
+              ),
               if (c.hasMoney) ...[
                 const GroupHeader('Dinero'),
                 SwitchListTile(
@@ -469,7 +493,7 @@ class SettingsTab extends StatelessWidget {
               const SyncSection(),
               const BackupSection(),
               const GroupHeader('Próximamente'),
-              row('Escritura rápida y calendario', 'Fase 4'),
+              row('Calendario', 'Fase 5'),
               const SizedBox(height: 26),
               const ChainOrnament(),
             ],

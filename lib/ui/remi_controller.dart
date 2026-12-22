@@ -10,7 +10,11 @@ import '../domain/models.dart';
 import '../domain/money.dart';
 import '../domain/postpone.dart';
 import '../domain/repository.dart';
+import '../domain/streak.dart';
+import '../domain/suggestions.dart';
 import 'format.dart';
+import 'home_request.dart';
+import 'plan/photo_reader.dart';
 import 'sync/sync_controller.dart';
 import 'sync/sync_io.dart';
 import 'views.dart';
@@ -32,9 +36,40 @@ class RemiController extends ChangeNotifier {
     this.backup,
     QrScanner? scanner,
     BackupFiles? files,
+    this.keepUnlocked,
+    this.photos,
+    this.loadWeeklyReview,
+    this.setWeeklyReview,
+    this.lockCheck,
   }) : clock = clock ?? DateTime.now,
        scanner = scanner ?? scanQrWithCamera,
        files = files ?? const FilePickerBackupFiles();
+
+  /// Dice si Remi ya se bloqueó (lo entrega lib/app). Hace falta porque en
+  /// segundo plano no se dibujan cuadros y las pantallas siguen montadas.
+  bool Function()? lockCheck;
+
+  /// Bloqueado en este mismo instante, aunque nada se haya desmontado todavía.
+  bool get isLocked => lockCheck?.call() ?? false;
+
+  /// Pausa del bloqueo al abrir otra app (cámara, galería, archivos).
+  KeepUnlocked? keepUnlocked;
+
+  /// Lector de fotos del plan de pagos. Null = no se ofrece.
+  PhotoReader? photos;
+
+  /// Interruptor "Revisión del domingo". Sin las dos, no se muestra.
+  Future<bool> Function()? loadWeeklyReview;
+  Future<void> Function(bool)? setWeeklyReview;
+
+  bool get hasWeeklyReview => loadWeeklyReview != null && setWeeklyReview != null;
+
+  /// Ejecuta [action] sin que Remi se bloquee por irse a segundo plano. La
+  /// acción puede terminar con la pantalla ya desmontada.
+  Future<T> unlocked<T>(Future<T> Function() action) {
+    final keep = keepUnlocked;
+    return keep == null ? action() : keep<T>(action);
+  }
 
   /// Sincronización (fase 3). Null = Ajustes muestra un aviso.
   SyncController? sync;
@@ -86,9 +121,10 @@ class RemiController extends ChangeNotifier {
   late bool _hideKnown = settings == null;
   String? _pendingOpen;
 
-  /// Ya se desmontó (por ejemplo, al bloquear). Desde entonces las acciones no
-  /// hacen nada y no lanzan errores, y las pantallas no deben mostrar avisos.
-  bool get isDisposed => _disposed;
+  /// Remi se bloqueó o el controlador se desmontó. Desde entonces las acciones
+  /// no hacen nada y las pantallas, tras cada `await`, no deben navegar, mostrar
+  /// avisos ni usar el repositorio (ya puede estar cerrado).
+  bool get isDisposed => _disposed || isLocked;
 
   /// Todos los no borrados (activos y hechos), por vencimiento.
   List<Reminder> get all => _all;
@@ -100,18 +136,20 @@ class RemiController extends ChangeNotifier {
   bool get failed => _failed;
 
   void start() {
-    if (_disposed) return;
+    if (isDisposed) return;
     _startMoney();
+    _startExtras();
     _sub ??= repository.watchAll().listen(
       (items) {
-        if (_disposed) return;
+        if (isDisposed) return;
         _all = List.unmodifiable(items.where((r) => !r.deleted));
         _loaded = true;
         _failed = false;
+        _refreshStreak();
         notifyListeners();
       },
       onError: (Object _) {
-        if (_disposed) return;
+        if (isDisposed) return;
         _failed = true;
         _loaded = true;
         notifyListeners();
@@ -123,12 +161,12 @@ class RemiController extends ChangeNotifier {
     final m = money;
     if (m != null) {
       _peopleSub ??= m.watchPeople().listen((p) {
-        if (_disposed) return;
+        if (isDisposed) return;
         _people = List.unmodifiable(p);
         notifyListeners();
       }, onError: (Object _) {});
       _paymentsSub ??= m.watchPayments().listen((p) {
-        if (_disposed) return;
+        if (isDisposed) return;
         _payments = List.unmodifiable(p);
         notifyListeners();
       }, onError: (Object _) {});
@@ -137,7 +175,7 @@ class RemiController extends ChangeNotifier {
     if (s != null && !_hideKnown) {
       void settle(bool hide) {
         // Si la persona ya tocó el ojito, su elección manda.
-        if (_disposed || _hideKnown) return;
+        if (isDisposed || _hideKnown) return;
         _hideKnown = true;
         if (hide == _hideAmounts) return;
         _hideAmounts = hide;
@@ -193,7 +231,7 @@ class RemiController extends ChangeNotifier {
 
   /// Abre o cierra el ojito y lo recuerda en este dispositivo.
   Future<void> setHideAmounts(bool hide) async {
-    if (_disposed || (_hideKnown && hide == _hideAmounts)) return;
+    if (isDisposed || (_hideKnown && hide == _hideAmounts)) return;
     _hideKnown = true;
     _hideAmounts = hide;
     notifyListeners();
@@ -210,23 +248,23 @@ class RemiController extends ChangeNotifier {
   /// Registra un pago (null tras [dispose]).
   Future<PaymentResult?> addPayment(Payment p) {
     final m = money;
-    return _disposed || m == null ? Future.value() : m.addPayment(p);
+    return isDisposed || m == null ? Future.value() : m.addPayment(p);
   }
 
   Future<void> deletePayment(String id) {
     final m = money;
-    return _disposed || m == null ? Future.value() : m.deletePayment(id);
+    return isDisposed || m == null ? Future.value() : m.deletePayment(id);
   }
 
   /// Crea o actualiza una persona. Tras [dispose] devuelve [p] sin guardar.
   Future<Person> savePerson(Person p) {
     final m = money;
-    return _disposed || m == null ? Future.value(p) : m.savePerson(p);
+    return isDisposed || m == null ? Future.value(p) : m.savePerson(p);
   }
 
   Future<void> deletePerson(String id) {
     final m = money;
-    return _disposed || m == null ? Future.value() : m.deletePerson(id);
+    return isDisposed || m == null ? Future.value() : m.deletePerson(id);
   }
 
   // ---- Abrir un recordatorio desde su notificación ----
@@ -236,7 +274,7 @@ class RemiController extends ChangeNotifier {
   String? get pendingOpen => _pendingOpen;
 
   void requestOpen(String id) {
-    if (_disposed) return;
+    if (isDisposed) return;
     _pendingOpen = id;
     notifyListeners();
   }
@@ -250,7 +288,106 @@ class RemiController extends ChangeNotifier {
 
   /// Avisa a las pantallas para que recalculen las fechas relativas.
   void tick() {
-    if (!_disposed) notifyListeners();
+    if (isDisposed) return;
+    _refreshStreak();
+    notifyListeners();
+  }
+
+  // ---- Pedidos del widget y del aviso del domingo ----
+
+  HomeRequest? _pendingRequest;
+
+  /// Lo que hay que abrir; las pantallas lo toman cuando ya hay datos.
+  HomeRequest? get pendingRequest => _pendingRequest;
+
+  void requestHome(HomeRequest request) {
+    if (isDisposed) return;
+    _pendingRequest = request;
+    notifyListeners();
+  }
+
+  HomeRequest? takeHomeRequest() {
+    final r = _pendingRequest;
+    _pendingRequest = null;
+    return r;
+  }
+
+  // ---- Sugerencias y racha (de este dispositivo) ----
+
+  final Set<String> _dismissed = {};
+
+  /// Hasta leer las descartadas no se sugiere nada (no reaparecen un instante).
+  late bool _dismissedReady = settings == null;
+
+  /// Null hasta leer la guardada (o sin [settings]).
+  StreakState? _streak;
+
+  void _startExtras() {
+    final s = settings;
+    if (s == null) return;
+    Future<String?>.sync(() => s.readSetting(kSettingDismissedSuggestions)).then(
+      (text) {
+        if (isDisposed) return;
+        _dismissed.addAll(decodeDismissed(text));
+        _dismissedReady = true;
+        notifyListeners();
+      },
+      // Sin poder leerlas no se sugiere (ni se pisan).
+      onError: (Object _) {},
+    );
+    Future<String?>.sync(() => s.readSetting(kSettingStreak)).then(
+      (text) {
+        if (isDisposed) return;
+        _streak = StreakState.decode(text);
+        _refreshStreak();
+        notifyListeners();
+      },
+      // Sin poder leerla no se escribe: se perdería la mejor racha.
+      onError: (Object _) {},
+    );
+  }
+
+  /// Solo con los recordatorios ya cargados: con la lista vacía de antes de
+  /// cargar empezaría una racha falsa.
+  void _refreshStreak() {
+    final previous = _streak;
+    if (isDisposed || previous == null || !_loaded || _failed) return;
+    final now = clock();
+    final next = updateStreak(previous, hasOverdue: hasOverdue(_all, now), now: now);
+    if (next == previous) return;
+    _streak = next;
+    unawaited(_write(kSettingStreak, next.encode()));
+  }
+
+  Future<void> _write(String key, String value) async {
+    try {
+      await settings?.writeSetting(key, value);
+    } catch (_) {
+      // Queda en memoria hasta cerrar Remi.
+    }
+  }
+
+  /// Días de la racha (0 = cortada); null si todavía no se sabe.
+  int? get streakLength {
+    final s = _streak;
+    return s == null || !_loaded || _failed ? null : streakDays(s, clock());
+  }
+
+  int get bestStreak => _streak?.best ?? 0;
+
+  List<Suggestion> get suggestions => !_dismissedReady || !_loaded || _failed
+      ? const []
+      : suggestionsFor(_all, clock(), dismissed: _dismissed);
+
+  /// "No, gracias": no vuelve.
+  Future<void> dismissSuggestion(String key) => _setDismissed(() => _dismissed.add(key));
+
+  Future<void> restoreSuggestion(String key) => _setDismissed(() => _dismissed.remove(key));
+
+  Future<void> _setDismissed(bool Function() change) async {
+    if (isDisposed || !change()) return;
+    notifyListeners();
+    await _write(kSettingDismissedSuggestions, encodeDismissed(_dismissed));
   }
 
   Reminder? find(String? id) {
@@ -264,19 +401,43 @@ class RemiController extends ChangeNotifier {
   /// Listas para elegir: las de siempre y las que ya existen en los datos.
   List<String> get listNames => [for (final l in listsFor(_all)) l.name];
 
-  // Después de dispose (al bloquear) ninguna acción escribe: devuelven lo que
+  // Bloqueado o desmontado, ninguna acción escribe: devuelven lo que
   // recibieron, o null, sin tocar el repositorio.
 
   /// Guarda [r]. Tras [dispose] no guarda y devuelve [r] tal cual.
-  Future<Reminder> save(Reminder r) => _disposed ? Future.value(r) : repository.save(r);
+  Future<Reminder> save(Reminder r) => isDisposed ? Future.value(r) : repository.save(r);
+
+  /// Guarda todos o ninguno: en una transacción si el repositorio sabe; si no,
+  /// de a uno y, si uno falla, borra los anteriores y relanza el error.
+  Future<List<Reminder>> saveAll(List<Reminder> reminders) async {
+    if (isDisposed) return const [];
+    final repo = repository;
+    if (repo is BatchReminderRepository) return repo.saveAll(reminders);
+    final saved = <Reminder>[];
+    try {
+      for (final r in reminders) {
+        if (isDisposed) break;
+        saved.add(await repo.save(r));
+      }
+    } catch (_) {
+      for (final r in saved) {
+        if (isDisposed) break;
+        try {
+          await repo.delete(r.id);
+        } catch (_) {}
+      }
+      rethrow;
+    }
+    return saved;
+  }
 
   /// Marca como hecho; devuelve el siguiente si se repite (null tras [dispose]).
-  Future<Reminder?> complete(Reminder r) => _disposed ? Future.value() : repository.complete(r.id);
+  Future<Reminder?> complete(Reminder r) => isDisposed ? Future.value() : repository.complete(r.id);
 
   Future<void> undoComplete(String id, {String? createdNextId}) =>
-      _disposed ? Future.value() : repository.undoComplete(id, createdNextId: createdNextId);
+      isDisposed ? Future.value() : repository.undoComplete(id, createdNextId: createdNextId);
 
-  Future<void> delete(Reminder r) => _disposed ? Future.value() : repository.delete(r.id);
+  Future<void> delete(Reminder r) => isDisposed ? Future.value() : repository.delete(r.id);
 
   /// Deshace un borrado: vuelve a guardar el recordatorio como estaba.
   Future<Reminder> restore(Reminder r) => save(r.copyWith(deleted: false));

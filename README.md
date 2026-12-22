@@ -4,7 +4,7 @@ Remi es una app personal para **Android y Windows** que ayuda a recordar cada d�
 
 Todo queda **cifrado en tus propios dispositivos**. No hay nube, ni cuentas, ni publicidad, ni analíticas. Remi no se conecta a internet (solo habla con tu otro dispositivo por el Wi-Fi de casa, para sincronizar) y usarla cuesta **$0**.
 
-> **Estado:** en desarrollo. Fases 1 («Base segura»), 2 («Dinero») y 3 («Sincronización y respaldo») de 4 terminadas.
+> **Estado:** en desarrollo. Fases 1 («Base segura»), 2 («Dinero»), 3 («Sincronización y respaldo») y 4 («Comodidad») terminadas.
 > - Funciona en Android y en Windows.
 
 ---
@@ -40,6 +40,13 @@ Todo queda **cifrado en tus propios dispositivos**. No hay nube, ni cuentas, ni 
 - **Gana el cambio más reciente, campo por campo.** Borrar y editar a la vez se resuelve por fecha. Las preferencias de cada dispositivo (como el ojito) no se sincronizan.
 - **Respaldo cifrado `.remibak`:** lo guardas donde quieras, con una contraseña propia (mínimo 10 caracteres; Argon2id + AES-256-GCM). Si la pierdes, no hay forma de recuperarlo. Restaurar **fusiona** con lo que ya tienes y nunca pisa lo más nuevo.
 
+## Comodidad (fase 4)
+
+- **Escritura rápida:** escribes «Juan me debe 150 el viernes» y se llena el formulario para revisarlo. Son reglas dentro de la app, sin IA de pago.
+- **Plan de pagos desde una foto** (celular): lee la tabla de cuotas en el propio equipo, la revisas y corriges, y crea una deuda por cuota. La foto no se guarda.
+- **Widget de Android** con solo cantidades («3 para hoy · 2 vencidos») y un botón (+).
+- **Sugerencias** («¿la hago mensual?», vencidos viejos), **racha** de días sin vencidos y **revisión del domingo**.
+
 ## Seguridad
 
 | Qué | Cómo |
@@ -49,7 +56,7 @@ Todo queda **cifrado en tus propios dispositivos**. No hay nube, ni cuentas, ni 
 | Desbloqueo | En el celular, PIN o huella. En la PC, **solo PIN**, a propósito sin Windows Hello. |
 | PIN olvidado | Código de recuperación de 120 bits que se muestra una sola vez al configurar. |
 | Intentos fallidos | Espera creciente: 30 s, 1 min, 5 min… El contador no se reinicia al cerrar la app ni al atrasar el reloj. |
-| Bloqueo automático | A los 5 minutos sin uso, al minimizar y al pasar a segundo plano. Al bloquear, se cierran también las pantallas que estaban abiertas encima. |
+| Bloqueo automático | A los 5 minutos sin uso, al minimizar y al pasar a segundo plano (con una pausa de hasta 2 minutos mientras eliges una foto o un archivo). Al bloquear, se cierran también las pantallas que estaban abiertas encima. |
 | Android | Sin capturas de pantalla, contenido oculto en «Recientes» y sin copias de seguridad automáticas. |
 | Privacidad | Sin internet, sin analíticas y sin datos sensibles en los registros. |
 
@@ -86,13 +93,14 @@ flowchart LR
 | `lib/ui/`, `lib/theme/` | Pantallas, dibujos y tema |
 | `lib/app/` | Une todas las piezas |
 | `windows/runner/` | Una sola instancia y cerrar a la bandeja (C++) |
-| `test/` | 1055 pruebas automáticas, incluidos flujos completos con la app entera |
+| `test/` | 1324 pruebas automáticas, incluidos flujos completos con la app entera |
 
 **Paquetes principales:**
 - base de datos: `drift`, `sqlite3`;
 - claves y huella: `cryptography`, `flutter_secure_storage`, `local_auth_android`;
 - avisos: `flutter_local_notifications`, `timezone`;
-- PC: `tray_manager`, `launch_at_startup`.
+- PC: `tray_manager`, `launch_at_startup`;
+- comodidad: `google_mlkit_text_recognition` (en el equipo), `image_picker`, `home_widget`.
 
 ### Construida por un equipo de agentes de IA
 
@@ -137,14 +145,7 @@ En Windows conviene usar [`tool/flutter.ps1`](tool/flutter.ps1), que fija el ent
 
 ## Próximas fases
 
-3. **Sincronización y respaldo:**
-   - emparejar el celular y la PC con un código QR;
-   - sincronizar cifrado por el Wi-Fi de casa, sin nube;
-   - respaldo cifrado con contraseña.
-4. **Comodidad:**
-   - escritura rápida («Juan me debe 150 el viernes»), resuelta con reglas, sin IA de pago;
-   - atajos de teclado y calendario;
-   - widget del celular y sugerencias.
+5. **Más adelante:** atajos de teclado en la PC, calendario, y medicinas, documentos y prestados con detalles propios.
 
 ## Licencia
 

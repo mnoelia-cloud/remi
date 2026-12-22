@@ -343,7 +343,7 @@ class _DebtMessageSheetState extends State<DebtMessageSheet> {
     final uri = link(phone, _text.text);
     // Aunque el abridor venga de afuera, solo WhatsApp o SMS: nunca la web.
     final ok = open != null && isContactLink(uri) && await open(uri);
-    if (!mounted) return;
+    if (!mounted || c.isDisposed) return;
     setState(() {
       _note = ok
           ? 'Se abrió $app con el mensaje. Tú decides si lo envías.'

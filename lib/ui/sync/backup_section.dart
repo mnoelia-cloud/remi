@@ -32,7 +32,7 @@ class _BackupSectionState extends State<BackupSection> {
       context: context,
       builder: (_) => _CreateBackupDialog(controller: c),
     );
-    if (!mounted || r == null) return;
+    if (!mounted || c.isDisposed || r == null) return;
     setState(() => _note = r);
   }
 
@@ -41,7 +41,7 @@ class _BackupSectionState extends State<BackupSection> {
       context: context,
       builder: (_) => _RestoreDialog(controller: c),
     );
-    if (!mounted || r == null) return;
+    if (!mounted || c.isDisposed || r == null) return;
     setState(() => _note = r);
   }
 
@@ -161,11 +161,15 @@ class _CreateBackupDialogState extends State<_CreateBackupDialog> {
     });
     try {
       final bytes = await backup.create(_pw.text);
-      final saved = await c.files.save(backupFileName(c.clock()), bytes);
-      if (!mounted) return;
+      // Bloqueado: ni se abre el selector de archivos.
+      if (!mounted || c.isDisposed) return;
+      final name = backupFileName(c.clock());
+      // El selector de archivos abre otra app: sin pausa, Remi se bloquea.
+      final saved = await c.unlocked(() => c.files.save(name, bytes));
+      if (!mounted || c.isDisposed) return;
       Navigator.of(context).pop(saved ? 'Respaldo guardado. Guarda también la contraseña: sin ella no se puede abrir.' : 'No se guardó el respaldo.');
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || c.isDisposed) return;
       setState(() {
         _working = false;
         _error = _messageOf(e, 'No se pudo crear el respaldo.');
@@ -262,9 +266,10 @@ class _RestoreDialogState extends State<_RestoreDialog> {
   }
 
   Future<void> _pick() async {
+    final c = widget.controller;
     try {
-      final f = await widget.controller.files.pick();
-      if (!mounted || f == null) return;
+      final f = await c.unlocked(c.files.pick);
+      if (!mounted || c.isDisposed || f == null) return;
       setState(() {
         if (f.name.toLowerCase().endsWith('.remibak')) {
           _file = f;
@@ -274,27 +279,28 @@ class _RestoreDialogState extends State<_RestoreDialog> {
         }
       });
     } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo abrir el archivo.');
+      if (mounted && !c.isDisposed) setState(() => _error = 'No se pudo abrir el archivo.');
     }
   }
 
   Future<void> _go() async {
-    final backup = widget.controller.backup;
+    final c = widget.controller;
+    final backup = c.backup;
     final f = _file;
-    if (backup == null || f == null || _pw.text.isEmpty || _working) return;
+    if (backup == null || f == null || _pw.text.isEmpty || _working || c.isDisposed) return;
     setState(() {
       _working = true;
       _error = null;
     });
     try {
       final r = await backup.restore(f.bytes, _pw.text);
-      if (!mounted) return;
+      if (!mounted || c.isDisposed) return;
       setState(() {
         _working = false;
         _done = r;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || c.isDisposed) return;
       setState(() {
         _working = false;
         _error = _messageOf(e, 'No se pudo restaurar el respaldo.');

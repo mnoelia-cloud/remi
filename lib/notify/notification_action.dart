@@ -21,6 +21,13 @@ enum NotificationActionKind {
   /// una hora. Es informativo: no hace falta mover el vencimiento. También se
   /// confirma con `NotificationService.acknowledge`.
   posponer,
+
+  /// Tocó (+) en el widget: abrir "anotar". Se entrega una sola vez (tras
+  /// desbloquear) y no se confirma.
+  nuevo,
+
+  /// Tocó el aviso "Revisión del domingo". Como [nuevo], no se confirma.
+  revision,
 }
 
 class NotificationAction {
@@ -54,7 +61,8 @@ class NotificationAction {
 
   /// Hay que confirmarla con `NotificationService.acknowledge` (hecho y
   /// posponer). Hasta entonces se vuelve a entregar al próximo oyente.
-  bool get needsAcknowledge => kind != NotificationActionKind.abrir;
+  bool get needsAcknowledge =>
+      kind == NotificationActionKind.hecho || kind == NotificationActionKind.posponer;
 
   static final Random _random = Random.secure();
 
@@ -116,7 +124,7 @@ class NotificationAction {
 }
 
 /// Respuesta interna, antes de decidir qué hacer.
-enum ResponseKind { ver, hecho, posponer, resumen, abrir, recordar8 }
+enum ResponseKind { ver, hecho, posponer, resumen, abrir, recordar8, revision }
 
 class ParsedResponse {
   const ParsedResponse(this.kind, [this.reminderId, this.occurrence]);
@@ -174,6 +182,7 @@ abstract final class NotificationPayloads {
   static const String summary = 'remi:resumen';
   static const String open = 'remi:abrir';
   static const String remindAt8 = 'remi:recordar8';
+  static const String review = 'remi:revision';
 
   static String view(String reminderId, [DateTime? occurrence]) =>
       'remi:ver:${_ref(reminderId, occurrence)}';

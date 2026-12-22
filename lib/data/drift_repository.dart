@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../domain/models.dart';
 import '../domain/money.dart';
+import '../domain/repository.dart';
 import 'db/database.dart';
 import 'db/money_mapping.dart';
 import 'db/reminder_mapping.dart';
@@ -16,7 +17,7 @@ import 'db/sync_rows.dart';
 /// Misma conducta que [InMemoryReminderRepository]: borrado lógico,
 /// `updatedAt`/`originDevice` en cada cambio, "Hecho" crea el siguiente si se
 /// repite y "Deshacer" lo revierte. [close] cierra también la base.
-class DriftReminderRepository implements RemiStore {
+class DriftReminderRepository implements RemiStore, BatchReminderRepository {
   DriftReminderRepository(
     this.db, {
     required String deviceId,
@@ -51,14 +52,20 @@ class DriftReminderRepository implements RemiStore {
   /// Una deuda activa que queda saldada al guardarla (p. ej. se bajó el monto
   /// a lo ya pagado) se completa y devuelve hecha.
   @override
-  Future<Reminder> save(Reminder reminder) {
-    return db.transaction(() async {
-      final r = _rules.prepareForSave(reminder);
-      await _upsert(r);
-      if (r.deleted || !_rules.paymentCompletes(r, balanceCents(r, await _paymentsOf(r.id)))) return r;
-      await _complete(r);
-      return reminderFromRow((await _row(r.id))!);
-    });
+  Future<Reminder> save(Reminder reminder) => db.transaction(() => _save(reminder));
+
+  @override
+  Future<List<Reminder>> saveAll(List<Reminder> reminders) {
+    return db.transaction(() async => [for (final r in reminders) await _save(r)]);
+  }
+
+  /// El cuerpo de [save]; se llama dentro de una transacción.
+  Future<Reminder> _save(Reminder reminder) async {
+    final r = _rules.prepareForSave(reminder);
+    await _upsert(r);
+    if (r.deleted || !_rules.paymentCompletes(r, balanceCents(r, await _paymentsOf(r.id)))) return r;
+    await _complete(r);
+    return reminderFromRow((await _row(r.id))!);
   }
 
   @override

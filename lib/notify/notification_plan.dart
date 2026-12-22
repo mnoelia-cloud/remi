@@ -28,6 +28,9 @@ enum NoticeStyle {
 
   /// Aviso informativo sin botones.
   info,
+
+  /// "Revisión del domingo", sin botones.
+  review,
 }
 
 /// Una notificación a mostrar o programar, ya con su texto. No depende del

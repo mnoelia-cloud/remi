@@ -347,7 +347,13 @@ void main() {
       await tapText(tester, 'Bloquear ahora');
       expect(find.text('Remi está bloqueado'), findsOneWidget);
       expect(find.text('Usa tu huella o escribe tu PIN'), findsOneWidget);
-      expect(bio.calls, 1, reason: 'la huella se ofrece sola al bloquear');
+      expect(bio.calls, 0, reason: '"Bloquear ahora" no lanza la huella sola (decisión de la fase 4)');
+      expect(h.vault.isOpen, isFalse);
+
+      // Se toca el botón: cancelar no abre nada.
+      await tester.tap(find.bySemanticsLabel('Usar huella o rostro'));
+      await settle(tester);
+      expect(bio.calls, 1);
       expect(h.vault.isOpen, isFalse, reason: 'cancelar la huella no abre nada');
 
       bio.nextOutcome = BiometricOutcome.success;
@@ -356,12 +362,35 @@ void main() {
       expect(isUnlocked, isTrue);
       expect(h.vault.keysUsed.last, h.vault.keysUsed.first);
 
-      // El PIN también abre.
+      // Con el candado de arriba tampoco salta sola, y el PIN también abre.
       bio.nextOutcome = BiometricOutcome.failed;
       await lockWithButton(tester);
+      expect(bio.calls, 2);
+      await tester.tap(find.bySemanticsLabel('Usar huella o rostro'));
+      await settle(tester);
       expect(find.text('No te reconoció. Usa tu PIN.'), findsOneWidget);
       await unlockWithPin(tester);
       expect(find.text('Ibuprofeno'), findsWidgets);
+    });
+
+    testWidgets('el bloqueo automático y abrir Remi siguen ofreciendo la huella solos', (tester) async {
+      addTearDown(() => moveLifecycle(tester, AppLifecycleState.resumed));
+      final bio = FakeBiometrics(nextOutcome: BiometricOutcome.canceled);
+      final h = Harness(platform: SecurityPlatform.android, biometrics: bio);
+      await pumpApp(tester, h, size: phoneSize);
+      await firstRunThroughUi(tester);
+
+      moveLifecycle(tester, AppLifecycleState.paused);
+      moveLifecycle(tester, AppLifecycleState.resumed);
+      await settle(tester);
+      expect(find.text('Remi está bloqueado'), findsOneWidget);
+      expect(bio.calls, 1, reason: 'al minimizar, la huella se ofrece sola');
+
+      await closeApp(tester);
+      h.security = h.newSecurity();
+      await pumpApp(tester, h, size: phoneSize);
+      expect(find.text('Remi está bloqueado'), findsOneWidget);
+      expect(bio.calls, 2, reason: 'al abrir la app, también');
     });
   });
 

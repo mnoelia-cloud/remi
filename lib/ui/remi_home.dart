@@ -14,19 +14,25 @@
 // pestañas del celular (MobileHome).
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/money.dart';
 import '../domain/repository.dart';
 import 'desktop/desktop_home.dart';
+import 'home_request.dart';
 import 'mobile/mobile_home.dart';
 import 'money/contact_links.dart';
+import 'plan/mlkit_photo_reader.dart';
+import 'plan/photo_reader.dart';
 import 'remi_controller.dart';
 import 'sync/sync_controller.dart';
 import 'sync/sync_io.dart';
 import 'widgets/common.dart';
 
+export 'home_request.dart';
 export 'localization.dart';
+export 'plan/photo_reader.dart';
 export 'sync/sync_controller.dart';
 export 'sync/sync_io.dart' show BackupFiles, FilePickerBackupFiles, PickedBackup, QrScanResult, QrScanStatus, QrScanner, scanQrWithCamera;
 
@@ -45,7 +51,32 @@ class RemiHome extends StatefulWidget {
     this.backup,
     this.qrScanner,
     this.backupFiles,
+    this.keepUnlocked,
+    this.requests,
+    this.loadWeeklyReview,
+    this.setWeeklyReview,
+    this.photoReader,
+    this.isLocked,
   });
+
+  /// Si Remi ya se bloqueó. En segundo plano no se dibujan cuadros y esta
+  /// pantalla puede seguir montada un rato con la sesión cerrada.
+  final bool Function()? isLocked;
+
+  /// Envuelve lo que abre otra app (cámara, galería, archivos) para que Remi
+  /// no se bloquee mientras tanto.
+  final KeepUnlocked? keepUnlocked;
+
+  /// Botón (+) del widget y aviso del domingo.
+  final Stream<HomeRequest>? requests;
+
+  /// Interruptor "Revisión del domingo". Sin las dos, no se muestra.
+  final Future<bool> Function()? loadWeeklyReview;
+  final Future<void> Function(bool)? setWeeklyReview;
+
+  /// Lector de fotos del plan de pagos; por omisión en Android, cámara o
+  /// galería con ML Kit. En la PC el plan de pagos no aparece.
+  final PhotoReader? photoReader;
 
   /// Sincronización y emparejamiento (fase 3). Sin esto, Ajustes muestra un aviso.
   final SyncController? sync;
@@ -92,10 +123,17 @@ class RemiHome extends StatefulWidget {
   State<RemiHome> createState() => _RemiHomeState();
 }
 
+final PhotoReader _deviceReader = MlKitPhotoReader();
+
 class _RemiHomeState extends State<RemiHome> {
   late RemiController _controller;
   Timer? _ticker;
   StreamSubscription<String>? _opens;
+  StreamSubscription<HomeRequest>? _requests;
+
+  PhotoReader? get _photos => defaultTargetPlatform == TargetPlatform.android
+      ? (widget.photoReader ?? _deviceReader)
+      : null;
 
   RemiController _create() => RemiController(
     repository: widget.repository,
@@ -109,6 +147,11 @@ class _RemiHomeState extends State<RemiHome> {
     backup: widget.backup,
     scanner: widget.qrScanner,
     files: widget.backupFiles,
+    keepUnlocked: widget.keepUnlocked,
+    photos: _photos,
+    loadWeeklyReview: widget.loadWeeklyReview,
+    setWeeklyReview: widget.setWeeklyReview,
+    lockCheck: widget.isLocked,
   )..start();
 
   void _listenOpens() {
@@ -116,11 +159,19 @@ class _RemiHomeState extends State<RemiHome> {
     _opens = widget.openReminder?.listen((id) => _controller.requestOpen(id));
   }
 
+  void _listenRequests() {
+    _requests?.cancel();
+    _requests = widget.requests?.listen((r) => _controller.requestHome(r));
+  }
+
   @override
   void initState() {
     super.initState();
     _controller = _create();
     _listenOpens();
+    _listenRequests();
+    // Si Android cerró Remi con la cámara abierta, se borra lo que quedó.
+    _photos?.discardLost();
     // Recalcula "hoy", "ayer", "08:00"… cada minuto (por ejemplo al pasar la medianoche).
     _ticker = Timer.periodic(const Duration(minutes: 1), (_) => _controller.tick());
   }
@@ -131,6 +182,7 @@ class _RemiHomeState extends State<RemiHome> {
     // Solo si cambia el stream: uno de una sola suscripción no se puede volver
     // a escuchar. El listener usa siempre el controlador actual.
     if (!identical(old.openReminder, widget.openReminder)) _listenOpens();
+    if (!identical(old.requests, widget.requests)) _listenRequests();
     if (!identical(old.repository, widget.repository) ||
         !identical(old.money, widget.money) ||
         !identical(old.settings, widget.settings)) {
@@ -142,7 +194,12 @@ class _RemiHomeState extends State<RemiHome> {
         ..sync = widget.sync
         ..backup = widget.backup
         ..scanner = widget.qrScanner ?? scanQrWithCamera
-        ..files = widget.backupFiles ?? const FilePickerBackupFiles();
+        ..files = widget.backupFiles ?? const FilePickerBackupFiles()
+        ..keepUnlocked = widget.keepUnlocked
+        ..photos = _photos
+        ..loadWeeklyReview = widget.loadWeeklyReview
+        ..setWeeklyReview = widget.setWeeklyReview
+        ..lockCheck = widget.isLocked;
       final lockChanged = (old.onLock == null) != (widget.onLock == null);
       _controller
         ..clock = widget.clock ?? DateTime.now
@@ -161,6 +218,7 @@ class _RemiHomeState extends State<RemiHome> {
   void dispose() {
     _ticker?.cancel();
     _opens?.cancel();
+    _requests?.cancel();
     _controller.dispose();
     super.dispose();
   }
