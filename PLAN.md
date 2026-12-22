@@ -374,7 +374,7 @@ Termina cuando la PC y el S25 se emparejan por QR, se sincronizan por el Wi-Fi d
   - Pantallas: sección Sincronización y Respaldo en Ajustes (celular) y cuadro en la barra lateral (PC).
   - **ML Kit (escáner):** se quitaron del manifiesto los componentes de telemetría de `datatransport` y de Firebase, y `ACCESS_NETWORK_STATE`; `INTERNET` queda solo para sockets locales.
 - **Pendiente:**
-  - APK compilado y manifiesto fusionado revisado: sin componentes de `datatransport` ni de Firebase y sin `ACCESS_NETWORK_STATE`; quedan los registradores de ML Kit. La versión de Windows está instalada en `%USERPROFILE%\\Remi`. Falta instalar el APK en el S25.
+  - APK compilado y manifiesto fusionado revisado: sin componentes de `datatransport` ni de Firebase y sin `ACCESS_NETWORK_STATE`; quedan los registradores de ML Kit. La versión de Windows está instalada en `%USERPROFILE%\Remi`. Falta instalar el APK en el S25.
   - **Pruebas a mano:** cámara real del S25 (permiso, QR de la PC), mDNS real entre PC y S25, aviso del cortafuegos de Windows (contestar solo "Redes privadas"), selector de archivos para el `.remibak` en la PC y el S25, avisos reprogramados tras sincronizar, PC bloqueada no sincroniza, desemparejar en los dos lados.
   - Aviso en la interfaz: ante un robo hay que desemparejar en el otro equipo; "Aceptar sincronización" es solo para el Wi-Fi de casa.
   - Un emparejamiento cortado entre los dos `confirm` puede dejar a un lado emparejado y al otro no: se arregla emparejando de nuevo.
