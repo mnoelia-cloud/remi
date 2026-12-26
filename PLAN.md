@@ -454,7 +454,7 @@ data-engineer → security-sync-engineer → notifications-engineer → ui-build
   - **Pruebas a mano en el S25:** foto real (derecha, girada, con sombra) y elegida de la galería; tardar más de 2 minutos en la cámara; restaurar un respaldo; widget y su (+); aviso del domingo; que el OCR y el escáner lean en el APK release.
   - La racha puede cortarse en el celular si algo se marcó hecho en la PC y todavía no se sincronizó.
   - Ya pasaba antes: minimizar mientras se comprueba el PIN puede dejar Remi abierto en segundo plano hasta el bloqueo por inactividad.
-  - Dos montos de la foto de ejemplo quedaron en el historial de Git (commit de la fase 3); ya no están en los archivos.
+  - El 26 dic 2026 se reescribió el historial desde la fase 3 para quitar dos montos de la foto de ejemplo.
   - Escritura rápida: no entiende "cada 8 horas" ni cifras en letras.
 
 ## Fases siguientes (resumen)
