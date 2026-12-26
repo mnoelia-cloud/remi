@@ -24,6 +24,16 @@ class NotificationTexts {
   static const String donePaidToMe = 'Me pagó';
   static const String doneReturned = 'Me lo devolvieron';
   static const String snooze = 'Posponer 1 h';
+  static const String snoozeMedicine = 'Posponer 10 min';
+
+  /// Texto del botón "posponer" según el tipo.
+  static String snoozeLabel(ReminderType? type) =>
+      type == ReminderType.medicina ? snoozeMedicine : snooze;
+
+  // Aviso de compra (stock de medicinas). Nunca dice cuál ni cuánto queda.
+  static const String restockTitle = 'Revisa tu stock';
+  static const String restockBody = 'Abre Remi para ver qué comprar.';
+
   static const String open = 'Abrir';
   static const String remindAt8 = 'Recordar a las 8:00';
 
@@ -116,10 +126,12 @@ class NotificationTexts {
     };
   }
 
-  /// Aviso de "Posponer 1 h". Siempre discreto: puede programarse con Remi
-  /// bloqueado, sin acceso a los datos.
-  NoticeText snoozed() =>
-      (title: 'Recordatorio pospuesto', body: 'Lo pospusiste hace 1 hora');
+  /// Aviso de "Posponer". Siempre discreto: puede programarse con Remi
+  /// bloqueado, sin acceso a los datos. Con [medicine], fueron 10 minutos.
+  NoticeText snoozed({bool medicine = false}) => (
+        title: 'Recordatorio pospuesto',
+        body: medicine ? 'Lo pospusiste hace 10 minutos' : 'Lo pospusiste hace 1 hora',
+      );
 
   /// Cuerpo del resumen: "3 para hoy · 2 vencidos" o "Nada para hoy".
   String summaryBody(DaySummary s) =>

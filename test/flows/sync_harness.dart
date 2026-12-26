@@ -67,8 +67,10 @@ class Node {
     String id,
     String platform,
     String name,
-    TestClock clock,
-  ) async {
+    TestClock clock, {
+    // Para espiar lo que la sincronización lee y aplica en este equipo.
+    SyncStore Function(RemiStore store)? wrap,
+  }) async {
     final RemiStore store;
     final DevicesStore devices;
     var deviceId = id;
@@ -88,7 +90,7 @@ class Node {
     final discovery = FakeDiscovery();
     final keys = await DeviceKeys.loadOrCreate(MemorySecureStore(), wrapKey: List<int>.filled(32, 7));
     final service = SyncService(
-      store: store,
+      store: wrap == null ? store : wrap(store),
       keys: keys,
       devices: devices,
       discovery: discovery,

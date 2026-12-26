@@ -23,13 +23,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Celular: Calendario avisa en qué fase llega; Dinero muestra totales; Ajustes bloquea', (tester) async {
+  testWidgets('Celular: Calendario muestra el mes; Dinero muestra totales; Ajustes bloquea', (tester) async {
     var locked = 0;
     await pumpRemi(tester, size: phoneSize, onLock: () => locked++);
 
     await tester.tap(find.text('Calendario'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Llega en la fase 5'), findsOneWidget);
+    expect(find.text('Diciembre 2026'), findsOneWidget);
+    expect(find.textContaining('fase 5'), findsNothing);
 
     await tester.tap(find.text('Dinero'));
     await tester.pumpAndSettle();
@@ -63,9 +64,9 @@ void main() {
 
   testWidgets('Celular: algo que se repite crea el siguiente al marcarlo', (tester) async {
     final repo = await pumpRemi(tester, size: phoneSize);
-    await tapCheck(tester, 'Pastillas');
-    expect(find.text('Hecho. El siguiente: dom 13 dic'), findsOneWidget);
-    expect(repo.item('pild-sig0')!.due, DateTime(2026, 12, 13, 20));
+    await tapCheck(tester, 'Alquiler');
+    expect(find.text('Pagado. Ya creé la de enero'), findsOneWidget);
+    expect(repo.item('alq-sig0')!.due, DateTime(2027, 1, 15));
   });
 
   testWidgets('Celular: el detalle se abre a pantalla completa y vuelve', (tester) async {

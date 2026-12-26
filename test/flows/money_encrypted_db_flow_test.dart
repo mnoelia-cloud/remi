@@ -229,12 +229,12 @@ void main() {
     expect(inDetail(find.text('Pagado')), findsNothing);
     expect(inDetail(find.text('Me pagó')), findsOneWidget);
 
-    // En el disco quedó en el esquema 3.
+    // En el disco quedó en el esquema actual (5).
     await lockWithButton(tester, real: true);
     await pumpRealIo(tester, rounds: 10);
     final db = await pumpFuture(tester, openRemiDatabase(key: dbKey, path: dbPath), realIo: true);
-    final v3 = await pumpFuture(tester, db.customSelect('PRAGMA user_version').getSingle(), realIo: true);
-    expect(v3.data.values.single, 4);
+    final v5 = await pumpFuture(tester, db.customSelect('PRAGMA user_version').getSingle(), realIo: true);
+    expect(v5.data.values.single, 5);
     final repo = DriftReminderRepository(db, deviceId: 'prueba');
     expect(await pumpFuture(tester, repo.readSetting(kSettingHideAmounts), realIo: true), 'no');
     final pays = await pumpFuture(tester, repo.watchPayments(reminderId: 'd-carla').first, realIo: true);

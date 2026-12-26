@@ -1,5 +1,6 @@
 // CONTRATO COMPARTIDO (firma fija). Dueño: data-engineer, que completa las reglas
 // "insistir" y las prueba. notifications-engineer programa lo que esto devuelve.
+import 'doses.dart';
 import 'models.dart';
 import 'recurrence.dart';
 
@@ -31,6 +32,13 @@ const Map<ReminderType, int> insistEveryDays = {
 /// Hora de los avisos de los recordatorios de "todo el día".
 const int allDayAlertHour = 9;
 
+/// Aviso de una toma que cae justo a la hora en que ya avisa la toma pospuesta
+/// de la misma medicina. Son dos tomas distintas, así que van los dos avisos;
+/// este tipo los distingue (el de la pospuesta es un [PlannedAlert] común).
+class CoincidentDoseAlert extends PlannedAlert {
+  const CoincidentDoseAlert({required super.reminderId, required super.at, required super.kind});
+}
+
 /// Avisos futuros (posteriores a [now]) de [r], ordenados por hora.
 /// Como mucho [maxCount] para no llenar el límite de alarmas de Android.
 ///
@@ -51,9 +59,13 @@ const int allDayAlertHour = 9;
 /// sigue avisando mañana. Insistir solo aplica al vencimiento actual y se corta
 /// cuando empieza el siguiente.
 ///
+/// Una medicina con `doseTimes` avisa en cada toma, desde `due`.
+///
 /// Si esta repetición se pospuso ([Reminder.anchorDue]), tiene un solo aviso, a
 /// la hora pospuesta (9:00 si es de todo el día), más insistir si el tipo lo
-/// tiene; las siguientes salen del ancla (ver `nextSeriesDue`).
+/// tiene; las siguientes salen del ancla (ver `nextSeriesDue`). En una medicina,
+/// si una toma siguiente avisa a esa misma hora, se devuelven los dos avisos
+/// (el segundo es un [CoincidentDoseAlert]).
 ///
 /// Fecha y "me deben" con hora: si el aviso fijo de la mañana ya pasó pero la
 /// hora del vencimiento no, avisa a esa hora.
@@ -69,14 +81,21 @@ List<PlannedAlert> plannedAlertsFor(Reminder r, DateTime now, {int maxCount = 8}
     if (at.isAfter(now)) found.putIfAbsent(at, () => kind);
   }
 
+  // Medicina pospuesta: hora de su aviso y el de otra toma que cae ahí.
+  DateTime? postponedAt;
+  CoincidentDoseAlert? twin;
+
   DateTime cutoff() => (found.keys.toList()..sort())[maxCount - 1];
 
   // La repetición actual avisa a su hora (pospuesta o no); las siguientes salen
   // del ancla de la serie, con su "todo el día" original.
   final rule = pinDayOfMonth(r.repeat, r.seriesDue);
+  // Medicina de varias tomas: cada toma es un vencimiento (ver doses.dart).
+  final doses = usesDoseTimes(r);
+  final limit = doses ? _maxOccurrences * r.doseTimes.length : _maxOccurrences;
   DateTime? due = r.due;
-  var allDay = r.allDay;
-  for (var i = 0; due != null && i < _maxOccurrences; i++) {
+  var allDay = !doses && r.allDay;
+  for (var i = 0; due != null && i < limit; i++) {
     final occurrence = i == 0 && r.isPostponed
         // Pospuesta: un solo aviso, a la hora elegida (9:00 si es de todo el día).
         ? [(allDay ? _atHour(due, allDayAlertHour) : due, AlertKind.vencimiento)]
@@ -88,20 +107,32 @@ List<PlannedAlert> plannedAlertsFor(Reminder r, DateTime now, {int maxCount = 8}
         occurrence.first.$1.isAfter(cutoff())) {
       break;
     }
-    for (final (at, kind) in occurrence) {
-      add(at, kind);
+    if (i == 0 && r.isPostponed && r.type == ReminderType.medicina) {
+      postponedAt = occurrence.first.$1;
     }
-    final next = r.repeat.repeats ? nextOccurrence(rule, i == 0 ? r.seriesDue : due) : null;
+    for (final (at, kind) in occurrence) {
+      if (i > 0 && at == postponedAt && at.isAfter(now)) {
+        twin ??= CoincidentDoseAlert(reminderId: r.id, at: at, kind: kind);
+      } else {
+        add(at, kind);
+      }
+    }
+    final from = i == 0 ? r.seriesDue : due;
+    final next = doses
+        ? nextDoseAfter(r, from)
+        : (r.repeat.repeats ? nextOccurrence(rule, from) : null);
     if (i == 0) _addInsist(r, due, next, now, maxCount, add);
     due = next;
-    allDay = r.seriesAllDay;
+    allDay = !doses && r.seriesAllDay;
   }
 
   final times = found.keys.toList()..sort();
   return [
-    for (final at in times.take(maxCount))
+    for (final at in times) ...[
       PlannedAlert(reminderId: r.id, at: at, kind: found[at]!),
-  ];
+      if (twin != null && twin.at == at) twin,
+    ],
+  ].take(maxCount).toList();
 }
 
 /// Tope de vencimientos a recorrer (una diaria atrasada años no cuelga la app).

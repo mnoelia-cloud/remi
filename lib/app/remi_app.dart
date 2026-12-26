@@ -238,6 +238,11 @@ class _UnlockedSessionState extends State<UnlockedSession> {
   ReminderRepository? _repo;
   Object? _error;
   StreamSubscription<List<Reminder>>? _activeSub;
+  StreamSubscription<List<DoseEntry>>? _doseSub;
+
+  /// Lo último que se supo, para reprogramar con los dos datos juntos.
+  List<Reminder>? _active;
+  List<DoseEntry>? _doses;
   StreamSubscription<NotificationAction>? _actionSub;
   VoidCallback? _removeLockListener;
 
@@ -266,9 +271,15 @@ class _UnlockedSessionState extends State<UnlockedSession> {
     _disposed = true;
     _openReminder.close();
     _requests.close();
+    // Las miniaturas y fotos ampliadas no quedan en memoria tras bloquear.
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+    _syncUi?.close();
     final sync = _syncService;
     final syncClosed = sync?.dispose() ?? Future<void>.value();
     _activeSub?.cancel();
+    _doseSub?.cancel();
     // Sin suscripción, un toque del widget o de un aviso queda pendiente para
     // la sesión siguiente.
     _actionSub?.cancel();
@@ -288,7 +299,17 @@ class _UnlockedSessionState extends State<UnlockedSession> {
         return;
       }
       // Cada cambio en los activos reprograma los avisos (y el resumen de las 00:00).
-      _activeSub = repo.watchActive().listen(widget.notifications.reschedule);
+      _activeSub = repo.watchActive().listen((items) {
+        _active = items;
+        _reschedule();
+      });
+      // Cargar stock no cambia los recordatorios: las tomas se escuchan aparte.
+      if (repo is MedicineRepository) {
+        _doseSub = (repo as MedicineRepository).watchDoses().listen((doses) {
+          _doses = doses;
+          _reschedule();
+        });
+      }
       // Botones de las notificaciones. Las que llegaron con Remi bloqueado
       // esperan guardadas y llegan aquí al suscribirse.
       _actionSub = widget.notifications.onAction.listen((a) => _handleAction(repo, a));
@@ -299,6 +320,11 @@ class _UnlockedSessionState extends State<UnlockedSession> {
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  void _reschedule() {
+    final active = _active;
+    if (active != null) widget.notifications.reschedule(active, doses: _doses);
   }
 
   /// Crea la sincronización con la base real. Si algo falla (p. ej. en pruebas
@@ -392,8 +418,14 @@ class _UnlockedSessionState extends State<UnlockedSession> {
       if (a.kind == NotificationActionKind.hecho && id != null) {
         final r = await repo.byId(id);
         final avisado = a.occurrence;
-        final applies = r != null && r.isActive && (avisado == null || !r.seriesDue.isAfter(avisado));
-        if (applies) {
+        // Sin mirar `isActive`: con el tratamiento ya terminado puede faltar
+        // anotar una toma anterior.
+        if (r != null && r.type == ReminderType.medicina && avisado != null && repo is MedicineRepository) {
+          // Se anota la toma que avisó (puede ser anterior a la pendiente);
+          // `takeDose` no anota dos veces la misma.
+          if (_disposed || _locked) return;
+          await (repo as MedicineRepository).takeDose(id, at: avisado);
+        } else if (r != null && r.isActive && (avisado == null || !r.seriesDue.isAfter(avisado))) {
           if (_disposed || _locked) return; // Bloqueado a mitad de camino: llegará otra vez.
           await repo.complete(id);
         }

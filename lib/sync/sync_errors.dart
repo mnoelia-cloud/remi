@@ -31,6 +31,9 @@ enum SyncErrorCode {
   /// El otro lado cortó la conexión.
   connectionClosed,
 
+  /// El otro lado tiene otra versión de Remi (protocolo distinto).
+  updateRequired,
+
   /// La persona (o el otro lado) no confirmó el código.
   rejected,
 
@@ -62,6 +65,8 @@ class SyncException implements Exception {
     SyncErrorCode.tooLarge: 'Los datos recibidos son demasiado grandes. Se canceló la sincronización.',
     SyncErrorCode.timeout: 'El otro dispositivo tardó demasiado en responder.',
     SyncErrorCode.connectionClosed: 'Se cortó la conexión con el otro dispositivo.',
+    SyncErrorCode.updateRequired:
+        'Las versiones de Remi no coinciden: actualiza Remi en los dos equipos. No se cambió nada.',
     SyncErrorCode.rejected: 'El emparejamiento se canceló.',
     SyncErrorCode.busy: 'Ya hay una sincronización en curso.',
     SyncErrorCode.failed: 'No se pudo completar la sincronización.',

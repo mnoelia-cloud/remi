@@ -64,7 +64,7 @@ class _BackupSectionState extends State<BackupSection> {
       children: [
         const GroupHeader('Respaldo'),
         Text(
-          'Un archivo .remibak con tus recordatorios, personas y pagos, cifrado con una contraseña que tú eliges. Guárdalo donde quieras.',
+          'Un archivo .remibak con tus recordatorios, personas, pagos, tomas y fotos, cifrado con una contraseña que tú eliges. Guárdalo donde quieras.',
           style: muted,
         ),
         const SizedBox(height: 10),
@@ -93,6 +93,30 @@ class _BackupSectionState extends State<BackupSection> {
       ],
     );
   }
+}
+
+/// Barra de progreso con lo que se está haciendo.
+class _Progress extends StatelessWidget {
+  const _Progress(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Semantics(
+      liveRegion: true,
+      container: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('$label Con fotos puede tardar.', style: Theme.of(context).textTheme.bodyMedium),
+          const SizedBox(height: 6),
+          const LinearProgressIndicator(),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Campo de contraseña: sin sugerencias, autocorrección ni autocompletar.
@@ -180,6 +204,11 @@ class _CreateBackupDialogState extends State<_CreateBackupDialog> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    // No se cierra a mitad del trabajo (ni tocando afuera ni con Atrás).
+    return PopScope(canPop: !_working, child: _dialog(context, t));
+  }
+
+  Widget _dialog(BuildContext context, TextTheme t) {
     return AlertDialog(
       scrollable: true,
       title: Text('Crear respaldo', style: t.headlineSmall),
@@ -230,7 +259,7 @@ class _CreateBackupDialogState extends State<_CreateBackupDialog> {
                 child: Text(_error!, style: t.bodyMedium!.copyWith(color: RemiColors.redText)),
               ),
             ],
-            if (_working) ...[const SizedBox(height: 10), const LinearProgressIndicator()],
+            if (_working) const _Progress('Preparando el respaldo…'),
           ],
         ),
       ),
@@ -311,7 +340,6 @@ class _RestoreDialogState extends State<_RestoreDialog> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final muted = t.bodyMedium!.copyWith(color: RemiColors.muted);
     final done = _done;
     if (done != null) {
       final same = done.rows - done.applied;
@@ -333,6 +361,11 @@ class _RestoreDialogState extends State<_RestoreDialog> {
         ],
       );
     }
+    return PopScope(canPop: !_working, child: _form(context, t));
+  }
+
+  Widget _form(BuildContext context, TextTheme t) {
+    final muted = t.bodyMedium!.copyWith(color: RemiColors.muted);
     return AlertDialog(
       scrollable: true,
       title: Text('Restaurar respaldo', style: t.headlineSmall),
@@ -379,7 +412,7 @@ class _RestoreDialogState extends State<_RestoreDialog> {
                 liveRegion: true,
                 child: Text(_error!, style: t.bodyMedium!.copyWith(color: RemiColors.redText)),
               ),
-            if (_working) ...[const SizedBox(height: 10), const LinearProgressIndicator()],
+            if (_working) const _Progress('Restaurando el respaldo…'),
           ],
         ),
       ),

@@ -31,8 +31,9 @@ import 'sync_errors.dart';
 /// Tamaño máximo de un mensaje (sin cifrar). Los lotes de filas se parten antes.
 const int kMaxMessageBytes = 2 * 1024 * 1024;
 
-/// Tope de bytes que se aceptan por sesión (por dirección).
-const int kMaxSessionBytes = 64 * 1024 * 1024;
+/// Tope de bytes que se aceptan por sesión (por dirección): las filas más hasta
+/// `kMaxPhotosPerSession` fotos.
+const int kMaxSessionBytes = 128 * 1024 * 1024;
 
 /// Tiempo máximo del apretón de manos y de cada mensaje.
 const Duration kHandshakeTimeout = Duration(seconds: 10);
@@ -62,6 +63,7 @@ abstract final class MessageType {
   static const hello = 'hello';
   static const confirm = 'confirm';
   static const vector = 'vector';
+  static const photos = 'photos';
   static const rows = 'rows';
   static const ack = 'ack';
   static const done = 'done';
@@ -140,7 +142,10 @@ class SecureChannel {
       nonce: nonce,
       aad: _aad(_sendDir),
     );
-    return Uint8List.fromList([...box.cipherText, ...box.mac.bytes]);
+    final n = box.cipherText.length;
+    return Uint8List(n + box.mac.bytes.length)
+      ..setRange(0, n, box.cipherText)
+      ..setRange(n, n + box.mac.bytes.length, box.mac.bytes);
   }
 
   /// Descifra con el siguiente contador de recepción. Cualquier fallo (alterado,

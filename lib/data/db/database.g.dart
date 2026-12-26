@@ -292,6 +292,51 @@ class $RemindersTable extends Reminders
     requiredDuringInsert: false,
     defaultValue: const Constant('{}'),
   );
+  static const VerificationMeta _doseTimesMeta = const VerificationMeta(
+    'doseTimes',
+  );
+  @override
+  late final GeneratedColumn<String> doseTimes = GeneratedColumn<String>(
+    'dose_times',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _doseUnitsMeta = const VerificationMeta(
+    'doseUnits',
+  );
+  @override
+  late final GeneratedColumn<int> doseUnits = GeneratedColumn<int>(
+    'dose_units',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _stockWarnDaysMeta = const VerificationMeta(
+    'stockWarnDays',
+  );
+  @override
+  late final GeneratedColumn<int> stockWarnDays = GeneratedColumn<int>(
+    'stock_warn_days',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(5),
+  );
+  static const VerificationMeta _lentOnMeta = const VerificationMeta('lentOn');
+  @override
+  late final GeneratedColumn<String> lentOn = GeneratedColumn<String>(
+    'lent_on',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -319,6 +364,10 @@ class $RemindersTable extends Reminders
     anchorDue,
     anchorAllDay,
     fieldStamps,
+    doseTimes,
+    doseUnits,
+    stockWarnDays,
+    lentOn,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -519,6 +568,33 @@ class $RemindersTable extends Reminders
         ),
       );
     }
+    if (data.containsKey('dose_times')) {
+      context.handle(
+        _doseTimesMeta,
+        doseTimes.isAcceptableOrUnknown(data['dose_times']!, _doseTimesMeta),
+      );
+    }
+    if (data.containsKey('dose_units')) {
+      context.handle(
+        _doseUnitsMeta,
+        doseUnits.isAcceptableOrUnknown(data['dose_units']!, _doseUnitsMeta),
+      );
+    }
+    if (data.containsKey('stock_warn_days')) {
+      context.handle(
+        _stockWarnDaysMeta,
+        stockWarnDays.isAcceptableOrUnknown(
+          data['stock_warn_days']!,
+          _stockWarnDaysMeta,
+        ),
+      );
+    }
+    if (data.containsKey('lent_on')) {
+      context.handle(
+        _lentOnMeta,
+        lentOn.isAcceptableOrUnknown(data['lent_on']!, _lentOnMeta),
+      );
+    }
     return context;
   }
 
@@ -628,6 +704,22 @@ class $RemindersTable extends Reminders
         DriftSqlType.string,
         data['${effectivePrefix}field_stamps'],
       )!,
+      doseTimes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}dose_times'],
+      )!,
+      doseUnits: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}dose_units'],
+      )!,
+      stockWarnDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}stock_warn_days'],
+      )!,
+      lentOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}lent_on'],
+      ),
     );
   }
 
@@ -690,6 +782,14 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
   /// (Esquema 4) Sello de la última vez que cambió cada campo: JSON {campo: ms UTC}.
   /// Lo escribe el repositorio al guardar; sirve para fusionar campo por campo.
   final String fieldStamps;
+
+  /// Horarios de las tomas, minutos desde las 00:00 separados por comas.
+  final String doseTimes;
+  final int doseUnits;
+  final int stockWarnDays;
+
+  /// Prestados: día del préstamo (hora local de pared), o null.
+  final String? lentOn;
   const ReminderRow({
     required this.id,
     required this.type,
@@ -716,6 +816,10 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     this.anchorDue,
     required this.anchorAllDay,
     required this.fieldStamps,
+    required this.doseTimes,
+    required this.doseUnits,
+    required this.stockWarnDays,
+    this.lentOn,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -759,6 +863,12 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     }
     map['anchor_all_day'] = Variable<bool>(anchorAllDay);
     map['field_stamps'] = Variable<String>(fieldStamps);
+    map['dose_times'] = Variable<String>(doseTimes);
+    map['dose_units'] = Variable<int>(doseUnits);
+    map['stock_warn_days'] = Variable<int>(stockWarnDays);
+    if (!nullToAbsent || lentOn != null) {
+      map['lent_on'] = Variable<String>(lentOn);
+    }
     return map;
   }
 
@@ -803,6 +913,12 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
           : Value(anchorDue),
       anchorAllDay: Value(anchorAllDay),
       fieldStamps: Value(fieldStamps),
+      doseTimes: Value(doseTimes),
+      doseUnits: Value(doseUnits),
+      stockWarnDays: Value(stockWarnDays),
+      lentOn: lentOn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lentOn),
     );
   }
 
@@ -837,6 +953,10 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
       anchorDue: serializer.fromJson<String?>(json['anchorDue']),
       anchorAllDay: serializer.fromJson<bool>(json['anchorAllDay']),
       fieldStamps: serializer.fromJson<String>(json['fieldStamps']),
+      doseTimes: serializer.fromJson<String>(json['doseTimes']),
+      doseUnits: serializer.fromJson<int>(json['doseUnits']),
+      stockWarnDays: serializer.fromJson<int>(json['stockWarnDays']),
+      lentOn: serializer.fromJson<String?>(json['lentOn']),
     );
   }
   @override
@@ -868,6 +988,10 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
       'anchorDue': serializer.toJson<String?>(anchorDue),
       'anchorAllDay': serializer.toJson<bool>(anchorAllDay),
       'fieldStamps': serializer.toJson<String>(fieldStamps),
+      'doseTimes': serializer.toJson<String>(doseTimes),
+      'doseUnits': serializer.toJson<int>(doseUnits),
+      'stockWarnDays': serializer.toJson<int>(stockWarnDays),
+      'lentOn': serializer.toJson<String?>(lentOn),
     };
   }
 
@@ -897,6 +1021,10 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     Value<String?> anchorDue = const Value.absent(),
     bool? anchorAllDay,
     String? fieldStamps,
+    String? doseTimes,
+    int? doseUnits,
+    int? stockWarnDays,
+    Value<String?> lentOn = const Value.absent(),
   }) => ReminderRow(
     id: id ?? this.id,
     type: type ?? this.type,
@@ -925,6 +1053,10 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     anchorDue: anchorDue.present ? anchorDue.value : this.anchorDue,
     anchorAllDay: anchorAllDay ?? this.anchorAllDay,
     fieldStamps: fieldStamps ?? this.fieldStamps,
+    doseTimes: doseTimes ?? this.doseTimes,
+    doseUnits: doseUnits ?? this.doseUnits,
+    stockWarnDays: stockWarnDays ?? this.stockWarnDays,
+    lentOn: lentOn.present ? lentOn.value : this.lentOn,
   );
   ReminderRow copyWithCompanion(RemindersCompanion data) {
     return ReminderRow(
@@ -975,6 +1107,12 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
       fieldStamps: data.fieldStamps.present
           ? data.fieldStamps.value
           : this.fieldStamps,
+      doseTimes: data.doseTimes.present ? data.doseTimes.value : this.doseTimes,
+      doseUnits: data.doseUnits.present ? data.doseUnits.value : this.doseUnits,
+      stockWarnDays: data.stockWarnDays.present
+          ? data.stockWarnDays.value
+          : this.stockWarnDays,
+      lentOn: data.lentOn.present ? data.lentOn.value : this.lentOn,
     );
   }
 
@@ -1005,7 +1143,11 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
           ..write('spawnedFrom: $spawnedFrom, ')
           ..write('anchorDue: $anchorDue, ')
           ..write('anchorAllDay: $anchorAllDay, ')
-          ..write('fieldStamps: $fieldStamps')
+          ..write('fieldStamps: $fieldStamps, ')
+          ..write('doseTimes: $doseTimes, ')
+          ..write('doseUnits: $doseUnits, ')
+          ..write('stockWarnDays: $stockWarnDays, ')
+          ..write('lentOn: $lentOn')
           ..write(')'))
         .toString();
   }
@@ -1037,6 +1179,10 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     anchorDue,
     anchorAllDay,
     fieldStamps,
+    doseTimes,
+    doseUnits,
+    stockWarnDays,
+    lentOn,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -1066,7 +1212,11 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
           other.spawnedFrom == this.spawnedFrom &&
           other.anchorDue == this.anchorDue &&
           other.anchorAllDay == this.anchorAllDay &&
-          other.fieldStamps == this.fieldStamps);
+          other.fieldStamps == this.fieldStamps &&
+          other.doseTimes == this.doseTimes &&
+          other.doseUnits == this.doseUnits &&
+          other.stockWarnDays == this.stockWarnDays &&
+          other.lentOn == this.lentOn);
 }
 
 class RemindersCompanion extends UpdateCompanion<ReminderRow> {
@@ -1095,6 +1245,10 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
   final Value<String?> anchorDue;
   final Value<bool> anchorAllDay;
   final Value<String> fieldStamps;
+  final Value<String> doseTimes;
+  final Value<int> doseUnits;
+  final Value<int> stockWarnDays;
+  final Value<String?> lentOn;
   final Value<int> rowid;
   const RemindersCompanion({
     this.id = const Value.absent(),
@@ -1122,6 +1276,10 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     this.anchorDue = const Value.absent(),
     this.anchorAllDay = const Value.absent(),
     this.fieldStamps = const Value.absent(),
+    this.doseTimes = const Value.absent(),
+    this.doseUnits = const Value.absent(),
+    this.stockWarnDays = const Value.absent(),
+    this.lentOn = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RemindersCompanion.insert({
@@ -1150,6 +1308,10 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     this.anchorDue = const Value.absent(),
     this.anchorAllDay = const Value.absent(),
     this.fieldStamps = const Value.absent(),
+    this.doseTimes = const Value.absent(),
+    this.doseUnits = const Value.absent(),
+    this.stockWarnDays = const Value.absent(),
+    this.lentOn = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        type = Value(type),
@@ -1182,6 +1344,10 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     Expression<String>? anchorDue,
     Expression<bool>? anchorAllDay,
     Expression<String>? fieldStamps,
+    Expression<String>? doseTimes,
+    Expression<int>? doseUnits,
+    Expression<int>? stockWarnDays,
+    Expression<String>? lentOn,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1210,6 +1376,10 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
       if (anchorDue != null) 'anchor_due': anchorDue,
       if (anchorAllDay != null) 'anchor_all_day': anchorAllDay,
       if (fieldStamps != null) 'field_stamps': fieldStamps,
+      if (doseTimes != null) 'dose_times': doseTimes,
+      if (doseUnits != null) 'dose_units': doseUnits,
+      if (stockWarnDays != null) 'stock_warn_days': stockWarnDays,
+      if (lentOn != null) 'lent_on': lentOn,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1240,6 +1410,10 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     Value<String?>? anchorDue,
     Value<bool>? anchorAllDay,
     Value<String>? fieldStamps,
+    Value<String>? doseTimes,
+    Value<int>? doseUnits,
+    Value<int>? stockWarnDays,
+    Value<String?>? lentOn,
     Value<int>? rowid,
   }) {
     return RemindersCompanion(
@@ -1268,6 +1442,10 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
       anchorDue: anchorDue ?? this.anchorDue,
       anchorAllDay: anchorAllDay ?? this.anchorAllDay,
       fieldStamps: fieldStamps ?? this.fieldStamps,
+      doseTimes: doseTimes ?? this.doseTimes,
+      doseUnits: doseUnits ?? this.doseUnits,
+      stockWarnDays: stockWarnDays ?? this.stockWarnDays,
+      lentOn: lentOn ?? this.lentOn,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1350,6 +1528,18 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     if (fieldStamps.present) {
       map['field_stamps'] = Variable<String>(fieldStamps.value);
     }
+    if (doseTimes.present) {
+      map['dose_times'] = Variable<String>(doseTimes.value);
+    }
+    if (doseUnits.present) {
+      map['dose_units'] = Variable<int>(doseUnits.value);
+    }
+    if (stockWarnDays.present) {
+      map['stock_warn_days'] = Variable<int>(stockWarnDays.value);
+    }
+    if (lentOn.present) {
+      map['lent_on'] = Variable<String>(lentOn.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1384,6 +1574,10 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
           ..write('anchorDue: $anchorDue, ')
           ..write('anchorAllDay: $anchorAllDay, ')
           ..write('fieldStamps: $fieldStamps, ')
+          ..write('doseTimes: $doseTimes, ')
+          ..write('doseUnits: $doseUnits, ')
+          ..write('stockWarnDays: $stockWarnDays, ')
+          ..write('lentOn: $lentOn, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3316,6 +3510,1349 @@ class LocalSettingsCompanion extends UpdateCompanion<SettingRow> {
   }
 }
 
+class $DoseLogTable extends DoseLog with TableInfo<$DoseLogTable, DoseRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DoseLogTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reminderIdMeta = const VerificationMeta(
+    'reminderId',
+  );
+  @override
+  late final GeneratedColumn<String> reminderId = GeneratedColumn<String>(
+    'reminder_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _atMeta = const VerificationMeta('at');
+  @override
+  late final GeneratedColumn<String> at = GeneratedColumn<String>(
+    'at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _unitsMeta = const VerificationMeta('units');
+  @override
+  late final GeneratedColumn<int> units = GeneratedColumn<int>(
+    'units',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _originDeviceMeta = const VerificationMeta(
+    'originDevice',
+  );
+  @override
+  late final GeneratedColumn<String> originDevice = GeneratedColumn<String>(
+    'origin_device',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _prevDueMeta = const VerificationMeta(
+    'prevDue',
+  );
+  @override
+  late final GeneratedColumn<String> prevDue = GeneratedColumn<String>(
+    'prev_due',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _prevAllDayMeta = const VerificationMeta(
+    'prevAllDay',
+  );
+  @override
+  late final GeneratedColumn<bool> prevAllDay = GeneratedColumn<bool>(
+    'prev_all_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("prev_all_day" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _prevAnchorDueMeta = const VerificationMeta(
+    'prevAnchorDue',
+  );
+  @override
+  late final GeneratedColumn<String> prevAnchorDue = GeneratedColumn<String>(
+    'prev_anchor_due',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _prevAnchorAllDayMeta = const VerificationMeta(
+    'prevAnchorAllDay',
+  );
+  @override
+  late final GeneratedColumn<bool> prevAnchorAllDay = GeneratedColumn<bool>(
+    'prev_anchor_all_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("prev_anchor_all_day" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _fieldStampsMeta = const VerificationMeta(
+    'fieldStamps',
+  );
+  @override
+  late final GeneratedColumn<String> fieldStamps = GeneratedColumn<String>(
+    'field_stamps',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    reminderId,
+    at,
+    kind,
+    units,
+    updatedAt,
+    originDevice,
+    deleted,
+    prevDue,
+    prevAllDay,
+    prevAnchorDue,
+    prevAnchorAllDay,
+    fieldStamps,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'dose_log';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DoseRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('reminder_id')) {
+      context.handle(
+        _reminderIdMeta,
+        reminderId.isAcceptableOrUnknown(data['reminder_id']!, _reminderIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reminderIdMeta);
+    }
+    if (data.containsKey('at')) {
+      context.handle(_atMeta, at.isAcceptableOrUnknown(data['at']!, _atMeta));
+    } else if (isInserting) {
+      context.missing(_atMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('units')) {
+      context.handle(
+        _unitsMeta,
+        units.isAcceptableOrUnknown(data['units']!, _unitsMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('origin_device')) {
+      context.handle(
+        _originDeviceMeta,
+        originDevice.isAcceptableOrUnknown(
+          data['origin_device']!,
+          _originDeviceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('prev_due')) {
+      context.handle(
+        _prevDueMeta,
+        prevDue.isAcceptableOrUnknown(data['prev_due']!, _prevDueMeta),
+      );
+    }
+    if (data.containsKey('prev_all_day')) {
+      context.handle(
+        _prevAllDayMeta,
+        prevAllDay.isAcceptableOrUnknown(
+          data['prev_all_day']!,
+          _prevAllDayMeta,
+        ),
+      );
+    }
+    if (data.containsKey('prev_anchor_due')) {
+      context.handle(
+        _prevAnchorDueMeta,
+        prevAnchorDue.isAcceptableOrUnknown(
+          data['prev_anchor_due']!,
+          _prevAnchorDueMeta,
+        ),
+      );
+    }
+    if (data.containsKey('prev_anchor_all_day')) {
+      context.handle(
+        _prevAnchorAllDayMeta,
+        prevAnchorAllDay.isAcceptableOrUnknown(
+          data['prev_anchor_all_day']!,
+          _prevAnchorAllDayMeta,
+        ),
+      );
+    }
+    if (data.containsKey('field_stamps')) {
+      context.handle(
+        _fieldStampsMeta,
+        fieldStamps.isAcceptableOrUnknown(
+          data['field_stamps']!,
+          _fieldStampsMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  DoseRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DoseRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      reminderId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reminder_id'],
+      )!,
+      at: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}at'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      units: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}units'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      originDevice: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}origin_device'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      prevDue: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}prev_due'],
+      ),
+      prevAllDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}prev_all_day'],
+      )!,
+      prevAnchorDue: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}prev_anchor_due'],
+      ),
+      prevAnchorAllDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}prev_anchor_all_day'],
+      )!,
+      fieldStamps: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}field_stamps'],
+      )!,
+    );
+  }
+
+  @override
+  $DoseLogTable createAlias(String alias) {
+    return $DoseLogTable(attachedDatabase, alias);
+  }
+}
+
+class DoseRow extends DataClass implements Insertable<DoseRow> {
+  final String id;
+
+  /// Sin clave foránea: al sincronizar puede llegar antes que la medicina.
+  final String reminderId;
+
+  /// Hora programada de la toma (o cuándo se cargó el stock), hora de pared.
+  final String at;
+
+  /// Nombre de `DoseKind`.
+  final String kind;
+  final int units;
+  final int updatedAt;
+  final String originDevice;
+  final bool deleted;
+  final String? prevDue;
+  final bool prevAllDay;
+  final String? prevAnchorDue;
+  final bool prevAnchorAllDay;
+  final String fieldStamps;
+  const DoseRow({
+    required this.id,
+    required this.reminderId,
+    required this.at,
+    required this.kind,
+    required this.units,
+    required this.updatedAt,
+    required this.originDevice,
+    required this.deleted,
+    this.prevDue,
+    required this.prevAllDay,
+    this.prevAnchorDue,
+    required this.prevAnchorAllDay,
+    required this.fieldStamps,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['reminder_id'] = Variable<String>(reminderId);
+    map['at'] = Variable<String>(at);
+    map['kind'] = Variable<String>(kind);
+    map['units'] = Variable<int>(units);
+    map['updated_at'] = Variable<int>(updatedAt);
+    map['origin_device'] = Variable<String>(originDevice);
+    map['deleted'] = Variable<bool>(deleted);
+    if (!nullToAbsent || prevDue != null) {
+      map['prev_due'] = Variable<String>(prevDue);
+    }
+    map['prev_all_day'] = Variable<bool>(prevAllDay);
+    if (!nullToAbsent || prevAnchorDue != null) {
+      map['prev_anchor_due'] = Variable<String>(prevAnchorDue);
+    }
+    map['prev_anchor_all_day'] = Variable<bool>(prevAnchorAllDay);
+    map['field_stamps'] = Variable<String>(fieldStamps);
+    return map;
+  }
+
+  DoseLogCompanion toCompanion(bool nullToAbsent) {
+    return DoseLogCompanion(
+      id: Value(id),
+      reminderId: Value(reminderId),
+      at: Value(at),
+      kind: Value(kind),
+      units: Value(units),
+      updatedAt: Value(updatedAt),
+      originDevice: Value(originDevice),
+      deleted: Value(deleted),
+      prevDue: prevDue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(prevDue),
+      prevAllDay: Value(prevAllDay),
+      prevAnchorDue: prevAnchorDue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(prevAnchorDue),
+      prevAnchorAllDay: Value(prevAnchorAllDay),
+      fieldStamps: Value(fieldStamps),
+    );
+  }
+
+  factory DoseRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DoseRow(
+      id: serializer.fromJson<String>(json['id']),
+      reminderId: serializer.fromJson<String>(json['reminderId']),
+      at: serializer.fromJson<String>(json['at']),
+      kind: serializer.fromJson<String>(json['kind']),
+      units: serializer.fromJson<int>(json['units']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      originDevice: serializer.fromJson<String>(json['originDevice']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      prevDue: serializer.fromJson<String?>(json['prevDue']),
+      prevAllDay: serializer.fromJson<bool>(json['prevAllDay']),
+      prevAnchorDue: serializer.fromJson<String?>(json['prevAnchorDue']),
+      prevAnchorAllDay: serializer.fromJson<bool>(json['prevAnchorAllDay']),
+      fieldStamps: serializer.fromJson<String>(json['fieldStamps']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'reminderId': serializer.toJson<String>(reminderId),
+      'at': serializer.toJson<String>(at),
+      'kind': serializer.toJson<String>(kind),
+      'units': serializer.toJson<int>(units),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+      'originDevice': serializer.toJson<String>(originDevice),
+      'deleted': serializer.toJson<bool>(deleted),
+      'prevDue': serializer.toJson<String?>(prevDue),
+      'prevAllDay': serializer.toJson<bool>(prevAllDay),
+      'prevAnchorDue': serializer.toJson<String?>(prevAnchorDue),
+      'prevAnchorAllDay': serializer.toJson<bool>(prevAnchorAllDay),
+      'fieldStamps': serializer.toJson<String>(fieldStamps),
+    };
+  }
+
+  DoseRow copyWith({
+    String? id,
+    String? reminderId,
+    String? at,
+    String? kind,
+    int? units,
+    int? updatedAt,
+    String? originDevice,
+    bool? deleted,
+    Value<String?> prevDue = const Value.absent(),
+    bool? prevAllDay,
+    Value<String?> prevAnchorDue = const Value.absent(),
+    bool? prevAnchorAllDay,
+    String? fieldStamps,
+  }) => DoseRow(
+    id: id ?? this.id,
+    reminderId: reminderId ?? this.reminderId,
+    at: at ?? this.at,
+    kind: kind ?? this.kind,
+    units: units ?? this.units,
+    updatedAt: updatedAt ?? this.updatedAt,
+    originDevice: originDevice ?? this.originDevice,
+    deleted: deleted ?? this.deleted,
+    prevDue: prevDue.present ? prevDue.value : this.prevDue,
+    prevAllDay: prevAllDay ?? this.prevAllDay,
+    prevAnchorDue: prevAnchorDue.present
+        ? prevAnchorDue.value
+        : this.prevAnchorDue,
+    prevAnchorAllDay: prevAnchorAllDay ?? this.prevAnchorAllDay,
+    fieldStamps: fieldStamps ?? this.fieldStamps,
+  );
+  DoseRow copyWithCompanion(DoseLogCompanion data) {
+    return DoseRow(
+      id: data.id.present ? data.id.value : this.id,
+      reminderId: data.reminderId.present
+          ? data.reminderId.value
+          : this.reminderId,
+      at: data.at.present ? data.at.value : this.at,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      units: data.units.present ? data.units.value : this.units,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      originDevice: data.originDevice.present
+          ? data.originDevice.value
+          : this.originDevice,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      prevDue: data.prevDue.present ? data.prevDue.value : this.prevDue,
+      prevAllDay: data.prevAllDay.present
+          ? data.prevAllDay.value
+          : this.prevAllDay,
+      prevAnchorDue: data.prevAnchorDue.present
+          ? data.prevAnchorDue.value
+          : this.prevAnchorDue,
+      prevAnchorAllDay: data.prevAnchorAllDay.present
+          ? data.prevAnchorAllDay.value
+          : this.prevAnchorAllDay,
+      fieldStamps: data.fieldStamps.present
+          ? data.fieldStamps.value
+          : this.fieldStamps,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DoseRow(')
+          ..write('id: $id, ')
+          ..write('reminderId: $reminderId, ')
+          ..write('at: $at, ')
+          ..write('kind: $kind, ')
+          ..write('units: $units, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('originDevice: $originDevice, ')
+          ..write('deleted: $deleted, ')
+          ..write('prevDue: $prevDue, ')
+          ..write('prevAllDay: $prevAllDay, ')
+          ..write('prevAnchorDue: $prevAnchorDue, ')
+          ..write('prevAnchorAllDay: $prevAnchorAllDay, ')
+          ..write('fieldStamps: $fieldStamps')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    reminderId,
+    at,
+    kind,
+    units,
+    updatedAt,
+    originDevice,
+    deleted,
+    prevDue,
+    prevAllDay,
+    prevAnchorDue,
+    prevAnchorAllDay,
+    fieldStamps,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DoseRow &&
+          other.id == this.id &&
+          other.reminderId == this.reminderId &&
+          other.at == this.at &&
+          other.kind == this.kind &&
+          other.units == this.units &&
+          other.updatedAt == this.updatedAt &&
+          other.originDevice == this.originDevice &&
+          other.deleted == this.deleted &&
+          other.prevDue == this.prevDue &&
+          other.prevAllDay == this.prevAllDay &&
+          other.prevAnchorDue == this.prevAnchorDue &&
+          other.prevAnchorAllDay == this.prevAnchorAllDay &&
+          other.fieldStamps == this.fieldStamps);
+}
+
+class DoseLogCompanion extends UpdateCompanion<DoseRow> {
+  final Value<String> id;
+  final Value<String> reminderId;
+  final Value<String> at;
+  final Value<String> kind;
+  final Value<int> units;
+  final Value<int> updatedAt;
+  final Value<String> originDevice;
+  final Value<bool> deleted;
+  final Value<String?> prevDue;
+  final Value<bool> prevAllDay;
+  final Value<String?> prevAnchorDue;
+  final Value<bool> prevAnchorAllDay;
+  final Value<String> fieldStamps;
+  final Value<int> rowid;
+  const DoseLogCompanion({
+    this.id = const Value.absent(),
+    this.reminderId = const Value.absent(),
+    this.at = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.units = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.originDevice = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.prevDue = const Value.absent(),
+    this.prevAllDay = const Value.absent(),
+    this.prevAnchorDue = const Value.absent(),
+    this.prevAnchorAllDay = const Value.absent(),
+    this.fieldStamps = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DoseLogCompanion.insert({
+    required String id,
+    required String reminderId,
+    required String at,
+    required String kind,
+    this.units = const Value.absent(),
+    required int updatedAt,
+    this.originDevice = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.prevDue = const Value.absent(),
+    this.prevAllDay = const Value.absent(),
+    this.prevAnchorDue = const Value.absent(),
+    this.prevAnchorAllDay = const Value.absent(),
+    this.fieldStamps = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       reminderId = Value(reminderId),
+       at = Value(at),
+       kind = Value(kind),
+       updatedAt = Value(updatedAt);
+  static Insertable<DoseRow> custom({
+    Expression<String>? id,
+    Expression<String>? reminderId,
+    Expression<String>? at,
+    Expression<String>? kind,
+    Expression<int>? units,
+    Expression<int>? updatedAt,
+    Expression<String>? originDevice,
+    Expression<bool>? deleted,
+    Expression<String>? prevDue,
+    Expression<bool>? prevAllDay,
+    Expression<String>? prevAnchorDue,
+    Expression<bool>? prevAnchorAllDay,
+    Expression<String>? fieldStamps,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (reminderId != null) 'reminder_id': reminderId,
+      if (at != null) 'at': at,
+      if (kind != null) 'kind': kind,
+      if (units != null) 'units': units,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (originDevice != null) 'origin_device': originDevice,
+      if (deleted != null) 'deleted': deleted,
+      if (prevDue != null) 'prev_due': prevDue,
+      if (prevAllDay != null) 'prev_all_day': prevAllDay,
+      if (prevAnchorDue != null) 'prev_anchor_due': prevAnchorDue,
+      if (prevAnchorAllDay != null) 'prev_anchor_all_day': prevAnchorAllDay,
+      if (fieldStamps != null) 'field_stamps': fieldStamps,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DoseLogCompanion copyWith({
+    Value<String>? id,
+    Value<String>? reminderId,
+    Value<String>? at,
+    Value<String>? kind,
+    Value<int>? units,
+    Value<int>? updatedAt,
+    Value<String>? originDevice,
+    Value<bool>? deleted,
+    Value<String?>? prevDue,
+    Value<bool>? prevAllDay,
+    Value<String?>? prevAnchorDue,
+    Value<bool>? prevAnchorAllDay,
+    Value<String>? fieldStamps,
+    Value<int>? rowid,
+  }) {
+    return DoseLogCompanion(
+      id: id ?? this.id,
+      reminderId: reminderId ?? this.reminderId,
+      at: at ?? this.at,
+      kind: kind ?? this.kind,
+      units: units ?? this.units,
+      updatedAt: updatedAt ?? this.updatedAt,
+      originDevice: originDevice ?? this.originDevice,
+      deleted: deleted ?? this.deleted,
+      prevDue: prevDue ?? this.prevDue,
+      prevAllDay: prevAllDay ?? this.prevAllDay,
+      prevAnchorDue: prevAnchorDue ?? this.prevAnchorDue,
+      prevAnchorAllDay: prevAnchorAllDay ?? this.prevAnchorAllDay,
+      fieldStamps: fieldStamps ?? this.fieldStamps,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (reminderId.present) {
+      map['reminder_id'] = Variable<String>(reminderId.value);
+    }
+    if (at.present) {
+      map['at'] = Variable<String>(at.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (units.present) {
+      map['units'] = Variable<int>(units.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (originDevice.present) {
+      map['origin_device'] = Variable<String>(originDevice.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (prevDue.present) {
+      map['prev_due'] = Variable<String>(prevDue.value);
+    }
+    if (prevAllDay.present) {
+      map['prev_all_day'] = Variable<bool>(prevAllDay.value);
+    }
+    if (prevAnchorDue.present) {
+      map['prev_anchor_due'] = Variable<String>(prevAnchorDue.value);
+    }
+    if (prevAnchorAllDay.present) {
+      map['prev_anchor_all_day'] = Variable<bool>(prevAnchorAllDay.value);
+    }
+    if (fieldStamps.present) {
+      map['field_stamps'] = Variable<String>(fieldStamps.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DoseLogCompanion(')
+          ..write('id: $id, ')
+          ..write('reminderId: $reminderId, ')
+          ..write('at: $at, ')
+          ..write('kind: $kind, ')
+          ..write('units: $units, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('originDevice: $originDevice, ')
+          ..write('deleted: $deleted, ')
+          ..write('prevDue: $prevDue, ')
+          ..write('prevAllDay: $prevAllDay, ')
+          ..write('prevAnchorDue: $prevAnchorDue, ')
+          ..write('prevAnchorAllDay: $prevAnchorAllDay, ')
+          ..write('fieldStamps: $fieldStamps, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AttachmentsTable extends Attachments
+    with TableInfo<$AttachmentsTable, AttachmentRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AttachmentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reminderIdMeta = const VerificationMeta(
+    'reminderId',
+  );
+  @override
+  late final GeneratedColumn<String> reminderId = GeneratedColumn<String>(
+    'reminder_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _mimeMeta = const VerificationMeta('mime');
+  @override
+  late final GeneratedColumn<String> mime = GeneratedColumn<String>(
+    'mime',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _dataMeta = const VerificationMeta('data');
+  @override
+  late final GeneratedColumn<Uint8List> data = GeneratedColumn<Uint8List>(
+    'data',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _originDeviceMeta = const VerificationMeta(
+    'originDevice',
+  );
+  @override
+  late final GeneratedColumn<String> originDevice = GeneratedColumn<String>(
+    'origin_device',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _fieldStampsMeta = const VerificationMeta(
+    'fieldStamps',
+  );
+  @override
+  late final GeneratedColumn<String> fieldStamps = GeneratedColumn<String>(
+    'field_stamps',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    reminderId,
+    mime,
+    data,
+    createdAt,
+    updatedAt,
+    originDevice,
+    deleted,
+    fieldStamps,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'attachments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AttachmentRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('reminder_id')) {
+      context.handle(
+        _reminderIdMeta,
+        reminderId.isAcceptableOrUnknown(data['reminder_id']!, _reminderIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reminderIdMeta);
+    }
+    if (data.containsKey('mime')) {
+      context.handle(
+        _mimeMeta,
+        mime.isAcceptableOrUnknown(data['mime']!, _mimeMeta),
+      );
+    }
+    if (data.containsKey('data')) {
+      context.handle(
+        _dataMeta,
+        this.data.isAcceptableOrUnknown(data['data']!, _dataMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dataMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('origin_device')) {
+      context.handle(
+        _originDeviceMeta,
+        originDevice.isAcceptableOrUnknown(
+          data['origin_device']!,
+          _originDeviceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('field_stamps')) {
+      context.handle(
+        _fieldStampsMeta,
+        fieldStamps.isAcceptableOrUnknown(
+          data['field_stamps']!,
+          _fieldStampsMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AttachmentRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AttachmentRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      reminderId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reminder_id'],
+      )!,
+      mime: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mime'],
+      )!,
+      data: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}data'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      originDevice: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}origin_device'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      fieldStamps: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}field_stamps'],
+      )!,
+    );
+  }
+
+  @override
+  $AttachmentsTable createAlias(String alias) {
+    return $AttachmentsTable(attachedDatabase, alias);
+  }
+}
+
+class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
+  final String id;
+  final String reminderId;
+  final String mime;
+
+  /// Contenido de la imagen; vacío en una lápida.
+  final Uint8List data;
+
+  /// Milisegundos UTC.
+  final int createdAt;
+  final int updatedAt;
+  final String originDevice;
+  final bool deleted;
+  final String fieldStamps;
+  const AttachmentRow({
+    required this.id,
+    required this.reminderId,
+    required this.mime,
+    required this.data,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.originDevice,
+    required this.deleted,
+    required this.fieldStamps,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['reminder_id'] = Variable<String>(reminderId);
+    map['mime'] = Variable<String>(mime);
+    map['data'] = Variable<Uint8List>(data);
+    map['created_at'] = Variable<int>(createdAt);
+    map['updated_at'] = Variable<int>(updatedAt);
+    map['origin_device'] = Variable<String>(originDevice);
+    map['deleted'] = Variable<bool>(deleted);
+    map['field_stamps'] = Variable<String>(fieldStamps);
+    return map;
+  }
+
+  AttachmentsCompanion toCompanion(bool nullToAbsent) {
+    return AttachmentsCompanion(
+      id: Value(id),
+      reminderId: Value(reminderId),
+      mime: Value(mime),
+      data: Value(data),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      originDevice: Value(originDevice),
+      deleted: Value(deleted),
+      fieldStamps: Value(fieldStamps),
+    );
+  }
+
+  factory AttachmentRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AttachmentRow(
+      id: serializer.fromJson<String>(json['id']),
+      reminderId: serializer.fromJson<String>(json['reminderId']),
+      mime: serializer.fromJson<String>(json['mime']),
+      data: serializer.fromJson<Uint8List>(json['data']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      originDevice: serializer.fromJson<String>(json['originDevice']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      fieldStamps: serializer.fromJson<String>(json['fieldStamps']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'reminderId': serializer.toJson<String>(reminderId),
+      'mime': serializer.toJson<String>(mime),
+      'data': serializer.toJson<Uint8List>(data),
+      'createdAt': serializer.toJson<int>(createdAt),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+      'originDevice': serializer.toJson<String>(originDevice),
+      'deleted': serializer.toJson<bool>(deleted),
+      'fieldStamps': serializer.toJson<String>(fieldStamps),
+    };
+  }
+
+  AttachmentRow copyWith({
+    String? id,
+    String? reminderId,
+    String? mime,
+    Uint8List? data,
+    int? createdAt,
+    int? updatedAt,
+    String? originDevice,
+    bool? deleted,
+    String? fieldStamps,
+  }) => AttachmentRow(
+    id: id ?? this.id,
+    reminderId: reminderId ?? this.reminderId,
+    mime: mime ?? this.mime,
+    data: data ?? this.data,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    originDevice: originDevice ?? this.originDevice,
+    deleted: deleted ?? this.deleted,
+    fieldStamps: fieldStamps ?? this.fieldStamps,
+  );
+  AttachmentRow copyWithCompanion(AttachmentsCompanion data) {
+    return AttachmentRow(
+      id: data.id.present ? data.id.value : this.id,
+      reminderId: data.reminderId.present
+          ? data.reminderId.value
+          : this.reminderId,
+      mime: data.mime.present ? data.mime.value : this.mime,
+      data: data.data.present ? data.data.value : this.data,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      originDevice: data.originDevice.present
+          ? data.originDevice.value
+          : this.originDevice,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      fieldStamps: data.fieldStamps.present
+          ? data.fieldStamps.value
+          : this.fieldStamps,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AttachmentRow(')
+          ..write('id: $id, ')
+          ..write('reminderId: $reminderId, ')
+          ..write('mime: $mime, ')
+          ..write('data: $data, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('originDevice: $originDevice, ')
+          ..write('deleted: $deleted, ')
+          ..write('fieldStamps: $fieldStamps')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    reminderId,
+    mime,
+    $driftBlobEquality.hash(data),
+    createdAt,
+    updatedAt,
+    originDevice,
+    deleted,
+    fieldStamps,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AttachmentRow &&
+          other.id == this.id &&
+          other.reminderId == this.reminderId &&
+          other.mime == this.mime &&
+          $driftBlobEquality.equals(other.data, this.data) &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.originDevice == this.originDevice &&
+          other.deleted == this.deleted &&
+          other.fieldStamps == this.fieldStamps);
+}
+
+class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
+  final Value<String> id;
+  final Value<String> reminderId;
+  final Value<String> mime;
+  final Value<Uint8List> data;
+  final Value<int> createdAt;
+  final Value<int> updatedAt;
+  final Value<String> originDevice;
+  final Value<bool> deleted;
+  final Value<String> fieldStamps;
+  final Value<int> rowid;
+  const AttachmentsCompanion({
+    this.id = const Value.absent(),
+    this.reminderId = const Value.absent(),
+    this.mime = const Value.absent(),
+    this.data = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.originDevice = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.fieldStamps = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AttachmentsCompanion.insert({
+    required String id,
+    required String reminderId,
+    this.mime = const Value.absent(),
+    required Uint8List data,
+    required int createdAt,
+    required int updatedAt,
+    this.originDevice = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.fieldStamps = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       reminderId = Value(reminderId),
+       data = Value(data),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<AttachmentRow> custom({
+    Expression<String>? id,
+    Expression<String>? reminderId,
+    Expression<String>? mime,
+    Expression<Uint8List>? data,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<String>? originDevice,
+    Expression<bool>? deleted,
+    Expression<String>? fieldStamps,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (reminderId != null) 'reminder_id': reminderId,
+      if (mime != null) 'mime': mime,
+      if (data != null) 'data': data,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (originDevice != null) 'origin_device': originDevice,
+      if (deleted != null) 'deleted': deleted,
+      if (fieldStamps != null) 'field_stamps': fieldStamps,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AttachmentsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? reminderId,
+    Value<String>? mime,
+    Value<Uint8List>? data,
+    Value<int>? createdAt,
+    Value<int>? updatedAt,
+    Value<String>? originDevice,
+    Value<bool>? deleted,
+    Value<String>? fieldStamps,
+    Value<int>? rowid,
+  }) {
+    return AttachmentsCompanion(
+      id: id ?? this.id,
+      reminderId: reminderId ?? this.reminderId,
+      mime: mime ?? this.mime,
+      data: data ?? this.data,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      originDevice: originDevice ?? this.originDevice,
+      deleted: deleted ?? this.deleted,
+      fieldStamps: fieldStamps ?? this.fieldStamps,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (reminderId.present) {
+      map['reminder_id'] = Variable<String>(reminderId.value);
+    }
+    if (mime.present) {
+      map['mime'] = Variable<String>(mime.value);
+    }
+    if (data.present) {
+      map['data'] = Variable<Uint8List>(data.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (originDevice.present) {
+      map['origin_device'] = Variable<String>(originDevice.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (fieldStamps.present) {
+      map['field_stamps'] = Variable<String>(fieldStamps.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AttachmentsCompanion(')
+          ..write('id: $id, ')
+          ..write('reminderId: $reminderId, ')
+          ..write('mime: $mime, ')
+          ..write('data: $data, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('originDevice: $originDevice, ')
+          ..write('deleted: $deleted, ')
+          ..write('fieldStamps: $fieldStamps, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$RemiDatabase extends GeneratedDatabase {
   _$RemiDatabase(QueryExecutor e) : super(e);
   $RemiDatabaseManager get managers => $RemiDatabaseManager(this);
@@ -3324,6 +4861,8 @@ abstract class _$RemiDatabase extends GeneratedDatabase {
   late final $PaymentsTable payments = $PaymentsTable(this);
   late final $DevicesTable devices = $DevicesTable(this);
   late final $LocalSettingsTable localSettings = $LocalSettingsTable(this);
+  late final $DoseLogTable doseLog = $DoseLogTable(this);
+  late final $AttachmentsTable attachments = $AttachmentsTable(this);
   late final Index remindersDue = Index(
     'reminders_due',
     'CREATE INDEX reminders_due ON reminders (due)',
@@ -3336,6 +4875,14 @@ abstract class _$RemiDatabase extends GeneratedDatabase {
     'payments_reminder',
     'CREATE INDEX payments_reminder ON payments (reminder_id)',
   );
+  late final Index doseLogReminder = Index(
+    'dose_log_reminder',
+    'CREATE INDEX dose_log_reminder ON dose_log (reminder_id)',
+  );
+  late final Index attachmentsReminder = Index(
+    'attachments_reminder',
+    'CREATE INDEX attachments_reminder ON attachments (reminder_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3346,9 +4893,13 @@ abstract class _$RemiDatabase extends GeneratedDatabase {
     payments,
     devices,
     localSettings,
+    doseLog,
+    attachments,
     remindersDue,
     remindersSpawnedFrom,
     paymentsReminder,
+    doseLogReminder,
+    attachmentsReminder,
   ];
 }
 
@@ -3378,6 +4929,10 @@ typedef $$RemindersTableCreateCompanionBuilder = RemindersCompanion Function({
   Value<String?> anchorDue,
   Value<bool> anchorAllDay,
   Value<String> fieldStamps,
+  Value<String> doseTimes,
+  Value<int> doseUnits,
+  Value<int> stockWarnDays,
+  Value<String?> lentOn,
   Value<int> rowid,
 });
 typedef $$RemindersTableUpdateCompanionBuilder = RemindersCompanion Function({
@@ -3406,6 +4961,10 @@ typedef $$RemindersTableUpdateCompanionBuilder = RemindersCompanion Function({
   Value<String?> anchorDue,
   Value<bool> anchorAllDay,
   Value<String> fieldStamps,
+  Value<String> doseTimes,
+  Value<int> doseUnits,
+  Value<int> stockWarnDays,
+  Value<String?> lentOn,
   Value<int> rowid,
 });
 
@@ -3540,6 +5099,26 @@ class $$RemindersTableFilterComposer
 
   ColumnFilters<String> get fieldStamps => $composableBuilder(
     column: $table.fieldStamps,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get doseTimes => $composableBuilder(
+    column: $table.doseTimes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get doseUnits => $composableBuilder(
+    column: $table.doseUnits,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get stockWarnDays => $composableBuilder(
+    column: $table.stockWarnDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lentOn => $composableBuilder(
+    column: $table.lentOn,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3677,6 +5256,26 @@ class $$RemindersTableOrderingComposer
     column: $table.fieldStamps,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get doseTimes => $composableBuilder(
+    column: $table.doseTimes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get doseUnits => $composableBuilder(
+    column: $table.doseUnits,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get stockWarnDays => $composableBuilder(
+    column: $table.stockWarnDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lentOn => $composableBuilder(
+    column: $table.lentOn,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$RemindersTableAnnotationComposer
@@ -3784,6 +5383,20 @@ class $$RemindersTableAnnotationComposer
     column: $table.fieldStamps,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get doseTimes =>
+      $composableBuilder(column: $table.doseTimes, builder: (column) => column);
+
+  GeneratedColumn<int> get doseUnits =>
+      $composableBuilder(column: $table.doseUnits, builder: (column) => column);
+
+  GeneratedColumn<int> get stockWarnDays => $composableBuilder(
+    column: $table.stockWarnDays,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lentOn =>
+      $composableBuilder(column: $table.lentOn, builder: (column) => column);
 }
 
 class $$RemindersTableTableManager
@@ -3842,6 +5455,10 @@ class $$RemindersTableTableManager
                 Value<String?> anchorDue = const Value.absent(),
                 Value<bool> anchorAllDay = const Value.absent(),
                 Value<String> fieldStamps = const Value.absent(),
+                Value<String> doseTimes = const Value.absent(),
+                Value<int> doseUnits = const Value.absent(),
+                Value<int> stockWarnDays = const Value.absent(),
+                Value<String?> lentOn = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RemindersCompanion(
                 id: id,
@@ -3869,6 +5486,10 @@ class $$RemindersTableTableManager
                 anchorDue: anchorDue,
                 anchorAllDay: anchorAllDay,
                 fieldStamps: fieldStamps,
+                doseTimes: doseTimes,
+                doseUnits: doseUnits,
+                stockWarnDays: stockWarnDays,
+                lentOn: lentOn,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3898,6 +5519,10 @@ class $$RemindersTableTableManager
                 Value<String?> anchorDue = const Value.absent(),
                 Value<bool> anchorAllDay = const Value.absent(),
                 Value<String> fieldStamps = const Value.absent(),
+                Value<String> doseTimes = const Value.absent(),
+                Value<int> doseUnits = const Value.absent(),
+                Value<int> stockWarnDays = const Value.absent(),
+                Value<String?> lentOn = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RemindersCompanion.insert(
                 id: id,
@@ -3925,6 +5550,10 @@ class $$RemindersTableTableManager
                 anchorDue: anchorDue,
                 anchorAllDay: anchorAllDay,
                 fieldStamps: fieldStamps,
+                doseTimes: doseTimes,
+                doseUnits: doseUnits,
+                stockWarnDays: stockWarnDays,
+                lentOn: lentOn,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -4960,6 +6589,662 @@ typedef $$LocalSettingsTableProcessedTableManager =
       SettingRow,
       PrefetchHooks Function()
     >;
+typedef $$DoseLogTableCreateCompanionBuilder = DoseLogCompanion Function({
+  required String id,
+  required String reminderId,
+  required String at,
+  required String kind,
+  Value<int> units,
+  required int updatedAt,
+  Value<String> originDevice,
+  Value<bool> deleted,
+  Value<String?> prevDue,
+  Value<bool> prevAllDay,
+  Value<String?> prevAnchorDue,
+  Value<bool> prevAnchorAllDay,
+  Value<String> fieldStamps,
+  Value<int> rowid,
+});
+typedef $$DoseLogTableUpdateCompanionBuilder = DoseLogCompanion Function({
+  Value<String> id,
+  Value<String> reminderId,
+  Value<String> at,
+  Value<String> kind,
+  Value<int> units,
+  Value<int> updatedAt,
+  Value<String> originDevice,
+  Value<bool> deleted,
+  Value<String?> prevDue,
+  Value<bool> prevAllDay,
+  Value<String?> prevAnchorDue,
+  Value<bool> prevAnchorAllDay,
+  Value<String> fieldStamps,
+  Value<int> rowid,
+});
+
+class $$DoseLogTableFilterComposer
+    extends Composer<_$RemiDatabase, $DoseLogTable> {
+  $$DoseLogTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reminderId => $composableBuilder(
+    column: $table.reminderId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get at => $composableBuilder(
+    column: $table.at,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get units => $composableBuilder(
+    column: $table.units,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originDevice => $composableBuilder(
+    column: $table.originDevice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get prevDue => $composableBuilder(
+    column: $table.prevDue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get prevAllDay => $composableBuilder(
+    column: $table.prevAllDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get prevAnchorDue => $composableBuilder(
+    column: $table.prevAnchorDue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get prevAnchorAllDay => $composableBuilder(
+    column: $table.prevAnchorAllDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DoseLogTableOrderingComposer
+    extends Composer<_$RemiDatabase, $DoseLogTable> {
+  $$DoseLogTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reminderId => $composableBuilder(
+    column: $table.reminderId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get at => $composableBuilder(
+    column: $table.at,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get units => $composableBuilder(
+    column: $table.units,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get originDevice => $composableBuilder(
+    column: $table.originDevice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get prevDue => $composableBuilder(
+    column: $table.prevDue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get prevAllDay => $composableBuilder(
+    column: $table.prevAllDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get prevAnchorDue => $composableBuilder(
+    column: $table.prevAnchorDue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get prevAnchorAllDay => $composableBuilder(
+    column: $table.prevAnchorAllDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DoseLogTableAnnotationComposer
+    extends Composer<_$RemiDatabase, $DoseLogTable> {
+  $$DoseLogTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get reminderId => $composableBuilder(
+    column: $table.reminderId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get at =>
+      $composableBuilder(column: $table.at, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get units =>
+      $composableBuilder(column: $table.units, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get originDevice => $composableBuilder(
+    column: $table.originDevice,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get prevDue =>
+      $composableBuilder(column: $table.prevDue, builder: (column) => column);
+
+  GeneratedColumn<bool> get prevAllDay => $composableBuilder(
+    column: $table.prevAllDay,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get prevAnchorDue => $composableBuilder(
+    column: $table.prevAnchorDue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get prevAnchorAllDay => $composableBuilder(
+    column: $table.prevAnchorAllDay,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
+    builder: (column) => column,
+  );
+}
+
+class $$DoseLogTableTableManager
+    extends
+        RootTableManager<
+          _$RemiDatabase,
+          $DoseLogTable,
+          DoseRow,
+          $$DoseLogTableFilterComposer,
+          $$DoseLogTableOrderingComposer,
+          $$DoseLogTableAnnotationComposer,
+          $$DoseLogTableCreateCompanionBuilder,
+          $$DoseLogTableUpdateCompanionBuilder,
+          (DoseRow, BaseReferences<_$RemiDatabase, $DoseLogTable, DoseRow>),
+          DoseRow,
+          PrefetchHooks Function()
+        > {
+  $$DoseLogTableTableManager(_$RemiDatabase db, $DoseLogTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DoseLogTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DoseLogTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DoseLogTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> reminderId = const Value.absent(),
+                Value<String> at = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<int> units = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<String> originDevice = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String?> prevDue = const Value.absent(),
+                Value<bool> prevAllDay = const Value.absent(),
+                Value<String?> prevAnchorDue = const Value.absent(),
+                Value<bool> prevAnchorAllDay = const Value.absent(),
+                Value<String> fieldStamps = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DoseLogCompanion(
+                id: id,
+                reminderId: reminderId,
+                at: at,
+                kind: kind,
+                units: units,
+                updatedAt: updatedAt,
+                originDevice: originDevice,
+                deleted: deleted,
+                prevDue: prevDue,
+                prevAllDay: prevAllDay,
+                prevAnchorDue: prevAnchorDue,
+                prevAnchorAllDay: prevAnchorAllDay,
+                fieldStamps: fieldStamps,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String reminderId,
+                required String at,
+                required String kind,
+                Value<int> units = const Value.absent(),
+                required int updatedAt,
+                Value<String> originDevice = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String?> prevDue = const Value.absent(),
+                Value<bool> prevAllDay = const Value.absent(),
+                Value<String?> prevAnchorDue = const Value.absent(),
+                Value<bool> prevAnchorAllDay = const Value.absent(),
+                Value<String> fieldStamps = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DoseLogCompanion.insert(
+                id: id,
+                reminderId: reminderId,
+                at: at,
+                kind: kind,
+                units: units,
+                updatedAt: updatedAt,
+                originDevice: originDevice,
+                deleted: deleted,
+                prevDue: prevDue,
+                prevAllDay: prevAllDay,
+                prevAnchorDue: prevAnchorDue,
+                prevAnchorAllDay: prevAnchorAllDay,
+                fieldStamps: fieldStamps,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DoseLogTable, DoseRow>(table),
+                  BaseReferences<_$RemiDatabase, $DoseLogTable, DoseRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DoseLogTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RemiDatabase,
+      $DoseLogTable,
+      DoseRow,
+      $$DoseLogTableFilterComposer,
+      $$DoseLogTableOrderingComposer,
+      $$DoseLogTableAnnotationComposer,
+      $$DoseLogTableCreateCompanionBuilder,
+      $$DoseLogTableUpdateCompanionBuilder,
+      (DoseRow, BaseReferences<_$RemiDatabase, $DoseLogTable, DoseRow>),
+      DoseRow,
+      PrefetchHooks Function()
+    >;
+typedef $$AttachmentsTableCreateCompanionBuilder =
+    AttachmentsCompanion Function({
+      required String id,
+      required String reminderId,
+      Value<String> mime,
+      required Uint8List data,
+      required int createdAt,
+      required int updatedAt,
+      Value<String> originDevice,
+      Value<bool> deleted,
+      Value<String> fieldStamps,
+      Value<int> rowid,
+    });
+typedef $$AttachmentsTableUpdateCompanionBuilder =
+    AttachmentsCompanion Function({
+      Value<String> id,
+      Value<String> reminderId,
+      Value<String> mime,
+      Value<Uint8List> data,
+      Value<int> createdAt,
+      Value<int> updatedAt,
+      Value<String> originDevice,
+      Value<bool> deleted,
+      Value<String> fieldStamps,
+      Value<int> rowid,
+    });
+
+class $$AttachmentsTableFilterComposer
+    extends Composer<_$RemiDatabase, $AttachmentsTable> {
+  $$AttachmentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reminderId => $composableBuilder(
+    column: $table.reminderId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mime => $composableBuilder(
+    column: $table.mime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get data => $composableBuilder(
+    column: $table.data,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originDevice => $composableBuilder(
+    column: $table.originDevice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AttachmentsTableOrderingComposer
+    extends Composer<_$RemiDatabase, $AttachmentsTable> {
+  $$AttachmentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reminderId => $composableBuilder(
+    column: $table.reminderId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mime => $composableBuilder(
+    column: $table.mime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get data => $composableBuilder(
+    column: $table.data,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get originDevice => $composableBuilder(
+    column: $table.originDevice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AttachmentsTableAnnotationComposer
+    extends Composer<_$RemiDatabase, $AttachmentsTable> {
+  $$AttachmentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get reminderId => $composableBuilder(
+    column: $table.reminderId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get mime =>
+      $composableBuilder(column: $table.mime, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get data =>
+      $composableBuilder(column: $table.data, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get originDevice => $composableBuilder(
+    column: $table.originDevice,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get fieldStamps => $composableBuilder(
+    column: $table.fieldStamps,
+    builder: (column) => column,
+  );
+}
+
+class $$AttachmentsTableTableManager
+    extends
+        RootTableManager<
+          _$RemiDatabase,
+          $AttachmentsTable,
+          AttachmentRow,
+          $$AttachmentsTableFilterComposer,
+          $$AttachmentsTableOrderingComposer,
+          $$AttachmentsTableAnnotationComposer,
+          $$AttachmentsTableCreateCompanionBuilder,
+          $$AttachmentsTableUpdateCompanionBuilder,
+          (
+            AttachmentRow,
+            BaseReferences<_$RemiDatabase, $AttachmentsTable, AttachmentRow>,
+          ),
+          AttachmentRow,
+          PrefetchHooks Function()
+        > {
+  $$AttachmentsTableTableManager(_$RemiDatabase db, $AttachmentsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AttachmentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AttachmentsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AttachmentsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> reminderId = const Value.absent(),
+                Value<String> mime = const Value.absent(),
+                Value<Uint8List> data = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<String> originDevice = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> fieldStamps = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AttachmentsCompanion(
+                id: id,
+                reminderId: reminderId,
+                mime: mime,
+                data: data,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                originDevice: originDevice,
+                deleted: deleted,
+                fieldStamps: fieldStamps,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String reminderId,
+                Value<String> mime = const Value.absent(),
+                required Uint8List data,
+                required int createdAt,
+                required int updatedAt,
+                Value<String> originDevice = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<String> fieldStamps = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AttachmentsCompanion.insert(
+                id: id,
+                reminderId: reminderId,
+                mime: mime,
+                data: data,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                originDevice: originDevice,
+                deleted: deleted,
+                fieldStamps: fieldStamps,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AttachmentsTable, AttachmentRow>(table),
+                  BaseReferences<
+                    _$RemiDatabase,
+                    $AttachmentsTable,
+                    AttachmentRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AttachmentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$RemiDatabase,
+      $AttachmentsTable,
+      AttachmentRow,
+      $$AttachmentsTableFilterComposer,
+      $$AttachmentsTableOrderingComposer,
+      $$AttachmentsTableAnnotationComposer,
+      $$AttachmentsTableCreateCompanionBuilder,
+      $$AttachmentsTableUpdateCompanionBuilder,
+      (
+        AttachmentRow,
+        BaseReferences<_$RemiDatabase, $AttachmentsTable, AttachmentRow>,
+      ),
+      AttachmentRow,
+      PrefetchHooks Function()
+    >;
 
 class $RemiDatabaseManager {
   final _$RemiDatabase _db;
@@ -4974,4 +7259,8 @@ class $RemiDatabaseManager {
       $$DevicesTableTableManager(_db, _db.devices);
   $$LocalSettingsTableTableManager get localSettings =>
       $$LocalSettingsTableTableManager(_db, _db.localSettings);
+  $$DoseLogTableTableManager get doseLog =>
+      $$DoseLogTableTableManager(_db, _db.doseLog);
+  $$AttachmentsTableTableManager get attachments =>
+      $$AttachmentsTableTableManager(_db, _db.attachments);
 }

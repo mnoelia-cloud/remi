@@ -3,13 +3,16 @@
 // completar una deuda con saldo registra un pago "Pagado" por el resto, y un
 // pago que deja el saldo en cero completa la deuda.
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:remi/domain/doses.dart';
 import 'package:remi/domain/models.dart';
 import 'package:remi/domain/money.dart';
 import 'package:remi/domain/recurrence.dart';
 import 'package:remi/domain/repository.dart';
 
-class FakeReminderRepository implements BatchReminderRepository, MoneyRepository, SettingsStore {
+class FakeReminderRepository
+    implements BatchReminderRepository, MoneyRepository, SettingsStore, MedicineRepository, AttachmentRepository {
   FakeReminderRepository([
     Iterable<Reminder> initial = const [],
     Iterable<Person> people = const [],
@@ -261,6 +264,144 @@ class FakeReminderRepository implements BatchReminderRepository, MoneyRepository
       final r = _items[p.reminderId];
       if (r != null) _items[r.id] = r.copyWith(status: ReminderStatus.activo);
     }
+    _changed();
+  }
+
+  // ---- Medicinas (fase 5), con las reglas básicas del repositorio real ----
+
+  /// Hora de las anotaciones (la de las pruebas).
+  DateTime Function() clock = () => DateTime(2026, 12, 12, 8);
+
+  final Map<String, DoseEntry> doses = {};
+  final Map<String, Reminder> _beforeDose = {};
+
+  List<DoseEntry> _dosesOf(String? id) =>
+      [for (final d in doses.values) if (!d.deleted && (id == null || d.reminderId == id)) d]
+        ..sort((a, b) => a.at.compareTo(b.at));
+
+  @override
+  Stream<List<DoseEntry>> watchDoses({String? reminderId}) => _watchList(() => _dosesOf(reminderId));
+
+  DoseEntry? _record(String id, DoseKind kind, DateTime? at) {
+    final r = _items[id];
+    if (r == null || r.deleted) return null;
+    final slot = at ?? pendingDoseSlot(r, clock());
+    final key = doseId(id, slot);
+    final old = doses[key];
+    if (old != null && !old.deleted && old.kind == kind) return null;
+    final entry = DoseEntry(
+      id: key,
+      reminderId: id,
+      at: slot,
+      kind: kind,
+      units: kind == DoseKind.tomada ? r.doseUnits : 0,
+      updatedAt: clock(),
+    );
+    doses[key] = entry;
+    if (r.isActive && !slot.isBefore(r.seriesDue)) {
+      _beforeDose[key] = r;
+      final next = nextDoseAfter(r, slot);
+      _items[id] = r.copyWith(
+        due: next ?? slot,
+        clearAnchor: true,
+        status: next == null ? ReminderStatus.hecho : null,
+      );
+    }
+    _changed();
+    return entry;
+  }
+
+  @override
+  Future<DoseEntry?> takeDose(String reminderId, {DateTime? at}) async {
+    calls.add('takeDose:$reminderId');
+    if (failSaves) throw StateError('falla de prueba');
+    return _record(reminderId, DoseKind.tomada, at);
+  }
+
+  @override
+  Future<DoseEntry?> skipDose(String reminderId, {DateTime? at}) async {
+    calls.add('skipDose:$reminderId');
+    return _record(reminderId, DoseKind.salteada, at);
+  }
+
+  @override
+  Future<void> undoDose(String doseId) async {
+    calls.add('undoDose:$doseId');
+    final d = doses[doseId];
+    if (d == null) return;
+    doses[doseId] = d.copyWith(deleted: true);
+    final before = _beforeDose.remove(doseId);
+    if (before != null) _items[before.id] = before;
+    _changed();
+  }
+
+  int _stockSeq = 0;
+
+  DoseEntry _stock(String id, DoseKind kind, int units) {
+    final e = DoseEntry(
+      id: 'stock-${_stockSeq++}',
+      reminderId: id,
+      at: clock(),
+      kind: kind,
+      units: units,
+      updatedAt: clock(),
+    );
+    doses[e.id] = e;
+    _changed();
+    return e;
+  }
+
+  @override
+  Future<DoseEntry> addStock(String reminderId, int units) async {
+    calls.add('addStock:$reminderId:$units');
+    return _stock(reminderId, DoseKind.carga, units);
+  }
+
+  @override
+  Future<DoseEntry> setStock(String reminderId, int units) async {
+    calls.add('setStock:$reminderId:$units');
+    return _stock(reminderId, DoseKind.ajuste, units - (stockRemaining(reminderId, _dosesOf(reminderId)) ?? 0));
+  }
+
+  // ---- Fotos (fase 5) ----
+
+  final Map<String, Attachment> photos = {};
+  int _photoSeq = 0;
+
+  List<Attachment> _photosOf(String? id) =>
+      [for (final a in photos.values) if (!a.deleted && (id == null || a.reminderId == id)) a];
+
+  @override
+  Stream<List<Attachment>> watchAttachments({String? reminderId}) => _watchList(() => _photosOf(reminderId));
+
+  @override
+  Future<Attachment> addAttachment({
+    required String reminderId,
+    required List<int> bytes,
+    String mime = 'image/jpeg',
+  }) async {
+    calls.add('addAttachment:$reminderId:${bytes.length}');
+    if (_photosOf(reminderId).length >= kMaxPhotosPerReminder || bytes.length > kMaxPhotoBytes) {
+      throw ArgumentError('foto no válida');
+    }
+    final a = Attachment(
+      id: 'foto-${_photoSeq++}',
+      reminderId: reminderId,
+      mime: mime,
+      bytes: Uint8List.fromList(bytes),
+      createdAt: clock(),
+    );
+    photos[a.id] = a;
+    _changed();
+    return a;
+  }
+
+  @override
+  Future<void> deleteAttachment(String id) async {
+    calls.add('deleteAttachment:$id');
+    final a = photos[id];
+    if (a == null) return;
+    photos[id] = a.copyWith(deleted: true, bytes: Uint8List(0));
     _changed();
   }
 

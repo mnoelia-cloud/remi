@@ -24,7 +24,7 @@ String _editorTitle(WidgetTester tester) =>
 void _expectNoPhoneTabs() {
   expect(find.byType(MobileHome), findsNothing);
   expect(find.byType(DesktopHome), findsOneWidget);
-  expect(find.text('Calendario'), findsNothing);
+  expect(find.byType(RemiTabBar), findsNothing);
   expect(find.text('Ajustes'), findsNothing);
 }
 

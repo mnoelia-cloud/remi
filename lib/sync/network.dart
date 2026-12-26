@@ -55,6 +55,9 @@ class SocketTransport implements FrameTransport {
     _sub = _socket.listen(
       (data) {
         _buffer.add(data);
+        // Contrapresión: si nadie está leyendo, no se acumula la sesión entera
+        // (con fotos) en memoria. Con este tope ya hay un mensaje completo.
+        if (_buffer.length >= _maxBuffered && !_sub.isPaused) _sub.pause();
         _wake();
       },
       onError: (Object _) {
@@ -75,6 +78,11 @@ class SocketTransport implements FrameTransport {
   Completer<void>? _waiting;
   bool _closed = false;
 
+  static const int _maxBuffered = 2 * kMaxMessageBytes;
+
+  /// Largo del mensaje que se está esperando (evita rearmar el búfer en cada trozo).
+  int? _expected;
+
   void _wake() {
     final w = _waiting;
     _waiting = null;
@@ -83,13 +91,17 @@ class SocketTransport implements FrameTransport {
 
   Uint8List? _tryExtract(int maxLength) {
     if (_buffer.length < 4) return null;
+    final expected = _expected;
+    if (expected != null && expected <= maxLength && _buffer.length < 4 + expected) return null;
     final all = _buffer.takeBytes();
     final len = ByteData.sublistView(all).getUint32(0);
     if (len > maxLength) throw const SyncException(SyncErrorCode.tooLarge);
     if (all.length < 4 + len) {
       _buffer.add(all);
+      _expected = len;
       return null;
     }
+    _expected = null;
     if (all.length > 4 + len) _buffer.add(Uint8List.sublistView(all, 4 + len));
     return Uint8List.fromList(Uint8List.sublistView(all, 4, 4 + len));
   }
@@ -100,6 +112,7 @@ class SocketTransport implements FrameTransport {
     while (true) {
       final frame = _tryExtract(maxLength);
       if (frame != null) return frame;
+      if (_sub.isPaused) _sub.resume();
       if (_closed) throw const SyncException(SyncErrorCode.connectionClosed);
       final left = timeout - clock.elapsed;
       if (left <= Duration.zero) throw const SyncException(SyncErrorCode.timeout);

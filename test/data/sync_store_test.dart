@@ -106,6 +106,7 @@ void main() {
     });
 
     final t1 = DateTime(2026, 12, 12, 10);
+    const added = {'doseTimes', 'doseUnits', 'stockWarnDays', 'lentOn'};
 
     Future<void> buildAndDowngrade({required bool dropColumns}) async {
       final db = RemiDatabase(NativeDatabase(file));
@@ -135,13 +136,20 @@ void main() {
       expect(rows.where((r) => r.kind == SyncKind.payment), hasLength(2));
       for (final r in rows) {
         expect(r.stamps.keys.toSet(), r.fields.keys.toSet());
-        expect(r.stamps.values.toSet(), {ms(t1)}, reason: '${r.kind.name}: todos al updated_at');
+        expect(
+          {for (final e in r.stamps.entries) if (!added.contains(e.key)) e.value},
+          {ms(t1)},
+          reason: '${r.kind.name}: todos al updated_at',
+        );
+        // Los campos del esquema 5 nunca se cambiaron.
+        expect({for (final e in r.stamps.entries) if (added.contains(e.key)) e.value},
+            r.kind == SyncKind.reminder ? {0} : <int>{});
         expect(r.originDevice, 'pc');
       }
       final texts = await db.customSelect('SELECT field_stamps FROM reminders').get();
       expect(texts.single.read<String>('field_stamps'), isNot('{}'));
       final v = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(v.data.values.single, 4);
+      expect(v.data.values.single, 5);
 
       expect((await repo.personById('c'))!.phone, '1155550100');
       expect(await repo.readSetting(kSettingHideAmounts), 'si');
@@ -167,7 +175,7 @@ void main() {
       final person = await rowOf(repo, SyncKind.person, 'c');
       expect(person.stamps, {'name': 777, 'phone': 888, 'notes': 999, 'deleted': 1});
       final debtRow = await rowOf(repo, SyncKind.reminder, 'd');
-      expect(debtRow.stamps.values.toSet(), {ms(t1)});
+      expect({for (final e in debtRow.stamps.entries) if (!added.contains(e.key)) e.value}, {ms(t1)});
       await repo.close();
     });
 

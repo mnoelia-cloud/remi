@@ -40,16 +40,18 @@ void main() {
       ReminderType.prestado: 'Me lo devolvieron',
     };
     for (final MapEntry(key: type, value: label) in expected.entries) {
+      final medicine = type == ReminderType.medicina;
+      final later = medicine ? 'Posponer 10 min' : 'Posponer 1 h';
       for (final style in [NoticeStyle.alert, NoticeStyle.snooze]) {
         final d = FlutterNotificationPlatform.detailsFor(alert(type, style: style));
         final android = d.android!.actions!;
         expect([for (final a in android) a.id], ['hecho', 'posponer'], reason: '$type');
-        expect([for (final a in android) a.title], [label, 'Posponer 1 h'], reason: '$type');
+        expect([for (final a in android) a.title], [label, later], reason: '$type');
         final windows = d.windows!.actions;
-        expect([for (final a in windows) a.content], [label, 'Posponer 1 h'], reason: '$type');
+        expect([for (final a in windows) a.content], [label, later], reason: '$type');
         expect([for (final a in windows) a.arguments], [
-          NotificationPayloads.done('r1', occurrence),
-          NotificationPayloads.snooze('r1', occurrence),
+          NotificationPayloads.done('r1', occurrence, medicine),
+          NotificationPayloads.snooze('r1', occurrence, medicine),
         ]);
       }
     }

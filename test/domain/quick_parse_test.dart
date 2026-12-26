@@ -181,12 +181,14 @@ void main() {
     }
   });
 
-  group('cada N horas queda en el título', () {
+  group('cada N horas en una medicina son sus horarios', () {
     check('tomar ibuprofeno cada 8 hs',
-        type: ReminderType.medicina, title: 'Tomar ibuprofeno cada 8 hs', allDay: true, repeat: RepeatRule.none);
-    check('gotas cada 8 horas mañana a las 9', title: 'Gotas cada 8 horas', due: d(2026, 12, 23, 9));
-    check('jarabe cada 6hs todos los días',
-        title: 'Jarabe cada 6hs', repeat: const RepeatRule(freq: RepeatFreq.diaria));
+        type: ReminderType.medicina,
+        title: 'Tomar ibuprofeno',
+        allDay: false,
+        repeat: const RepeatRule(freq: RepeatFreq.diaria));
+    check('gotas cada 8 horas mañana a las 9', title: 'Gotas', due: d(2026, 12, 23, 9));
+    check('jarabe cada 6hs todos los días', title: 'Jarabe', repeat: const RepeatRule(freq: RepeatFreq.diaria));
   });
 
   test('toString sin título, monto ni nombre', () {

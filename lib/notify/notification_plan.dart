@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../domain/alerts.dart';
+import '../domain/doses.dart';
 import '../domain/models.dart';
 import '../domain/recurrence.dart';
 import 'notification_action.dart';
@@ -78,12 +79,17 @@ class Notice {
   /// "Pagado", "Me pagó"...). Null = "Hecho".
   final ReminderType? reminderType;
 
-  /// Botones "hecho" y "Posponer 1 h" (avisos y pospuestos de un recordatorio).
+  /// Botones "hecho" y "posponer" (avisos y pospuestos de un recordatorio).
   bool get hasReminderButtons =>
       reminderId != null && (style == NoticeStyle.alert || style == NoticeStyle.snooze);
 
+  bool get isMedicine => reminderType == ReminderType.medicina;
+
   /// Texto del botón "hecho" de este aviso.
   String get doneLabel => NotificationTexts.doneLabel(reminderType);
+
+  /// Texto del botón "posponer" de este aviso.
+  String get snoozeLabel => NotificationTexts.snoozeLabel(reminderType);
 
   int get atMs => at?.millisecondsSinceEpoch ?? 0;
 
@@ -107,6 +113,7 @@ class LedgerEntry {
     this.snooze = false,
     this.current = false,
     this.type,
+    this.occurrence,
   });
 
   factory LedgerEntry.of(Notice n) => LedgerEntry(
@@ -116,6 +123,7 @@ class LedgerEntry {
         snooze: n.style == NoticeStyle.snooze,
         current: n.current,
         type: n.reminderType,
+        occurrence: n.isMedicine ? n.occurrence : null,
       );
 
   final String reminderId;
@@ -125,12 +133,17 @@ class LedgerEntry {
   final bool current;
   final ReminderType? type;
 
+  /// Solo en medicinas: hora de la toma, para cancelar al tocar "Tomada" los
+  /// avisos de esa toma y no los de otra.
+  final DateTime? occurrence;
+
   List<Object> toJson() => [
         reminderId,
         atMs,
         fingerprint,
         (snooze ? 1 : 0) | (current ? 2 : 0),
         if (type case final t?) t.name,
+        if (type != null && occurrence != null) encodeWall(occurrence!),
       ];
 
   static LedgerEntry? fromJson(Object? json) {
@@ -145,6 +158,7 @@ class LedgerEntry {
       snooze: flags & 1 != 0,
       current: flags & 2 != 0,
       type: ReminderType.values.where((t) => t.name == typeName).firstOrNull,
+      occurrence: json.length > 5 && json[5] is String ? decodeWall(json[5] as String) : null,
     );
   }
 
@@ -156,10 +170,12 @@ class LedgerEntry {
       other.fingerprint == fingerprint &&
       other.snooze == snooze &&
       other.current == current &&
-      other.type == type;
+      other.type == type &&
+      other.occurrence == occurrence;
 
   @override
-  int get hashCode => Object.hash(reminderId, atMs, fingerprint, snooze, current, type);
+  int get hashCode =>
+      Object.hash(reminderId, atMs, fingerprint, snooze, current, type, occurrence);
 }
 
 /// Tipo de [reminderId] según lo que quedó en el registro (null si no hay).
@@ -232,6 +248,21 @@ tz.TZDateTime toInstant(DateTime wall, tz.Location location) => tz.TZDateTime(
       wall.millisecond,
     );
 
+/// Es el aviso de la toma pospuesta de una medicina: el único de la repetición
+/// actual, a la hora elegida (`r.due`, o las 9:00 si es de todo el día).
+bool isPostponedDoseAlert(Reminder r, PlannedAlert a) {
+  // El de otra toma a la misma hora no es el de la pospuesta.
+  if (a is CoincidentDoseAlert) return false;
+  if (r.type != ReminderType.medicina || !r.isPostponed || a.kind != AlertKind.vencimiento) {
+    return false;
+  }
+  final due = r.due;
+  return a.at ==
+      (r.allDay && !usesDoseTimes(r)
+          ? DateTime(due.year, due.month, due.day, allDayAlertHour)
+          : due);
+}
+
 /// Vencimiento al que pertenece el aviso [a] de [r]. En algo que no se repite
 /// es siempre `r.due`; si se repite, puede ser uno siguiente.
 ///
@@ -239,33 +270,83 @@ tz.TZDateTime toInstant(DateTime wall, tz.Location location) => tz.TZDateTime(
 /// `r.due` (aunque se haya pospuesto) y los siguientes salen del ancla de la
 /// serie (`r.seriesDue`) con `dayOfMonth` fijado. Nunca devuelve uno anterior
 /// a `r.due`.
+///
+/// En una medicina pospuesta es la hora de la toma, no la pospuesta: su aviso
+/// lleva `r.seriesDue`, y los de las tomas siguientes se cuentan desde ahí
+/// (aunque se haya pospuesto para después de alguna).
 DateTime occurrenceDueFor(Reminder r, PlannedAlert a) {
+  if (isPostponedDoseAlert(r, a)) return r.seriesDue;
+  // Medicina de varias tomas: cada toma es un vencimiento, aunque no se repita.
+  if (usesDoseTimes(r)) return _doseSlotFor(r, a);
   if (!r.repeat.repeats) return r.due;
   final rule = pinDayOfMonth(r.repeat, r.seriesDue);
   // La siguiente a la actual sale del ancla (nextSeriesDue), no de la fecha
   // pospuesta; las demás, una tras otra con la regla fijada.
   DateTime? after(DateTime due, int index) =>
       index == 0 ? nextSeriesDue(r) : nextOccurrence(rule, due);
+  // Medicina pospuesta: este aviso no es el de la actual, se cuenta desde la
+  // toma siguiente.
+  final skip = r.type == ReminderType.medicina && r.isPostponed;
+  final first = skip ? nextSeriesDue(r) : r.due;
+  if (first == null) return r.seriesDue;
+  final start = skip ? 1 : 0;
   if (a.kind == AlertKind.insistir) {
     // El último vencimiento que no es posterior al aviso.
-    var current = r.due;
-    var next = after(current, 0);
-    for (var i = 1; next != null && !next.isAfter(a.at) && i < 4000; i++) {
+    var current = first;
+    var next = after(current, start);
+    for (var i = start + 1; next != null && !next.isAfter(a.at) && i < 4000; i++) {
       if (next.isAfter(current)) current = next;
       next = after(next, i);
     }
     return current;
   }
-  DateTime? due = r.due;
-  for (var i = 0; due != null && i < 4000; i++) {
+  DateTime? due = first;
+  for (var i = start; due != null && i < 4000; i++) {
     final belongs = a.kind == AlertKind.antes
         ? due.isAfter(a.at)
         : calendarDays(a.at, due) >= 0;
-    if (belongs) return due.isBefore(r.due) ? r.due : due;
+    if (belongs) return due.isBefore(first) ? first : due;
     due = after(due, i);
+  }
+  return first;
+}
+
+/// Toma a la que pertenece el aviso [a] (que no es el de una pospuesta). Las
+/// tomas se recorren como en `plannedAlertsFor` (`due` y luego `nextDoseAfter`;
+/// si se pospuso, desde la que sigue al ancla); el aviso es de la toma que está
+/// a uno de sus avisos propios de distancia.
+DateTime _doseSlotFor(Reminder r, PlannedAlert a) {
+  final wanted = <DateTime>[
+    for (final m in r.alertOffsetsMinutes ?? const [0])
+      if ((m > 0 && a.kind == AlertKind.antes) ||
+          (m == 0 && a.kind == AlertKind.vencimiento) ||
+          (m < 0 && a.kind == AlertKind.insistir))
+        _plusMinutes(a.at, m),
+  ];
+  if (wanted.isEmpty) return r.due;
+  final last = wanted.reduce((x, y) => x.isAfter(y) ? x : y);
+  DateTime? due = r.isPostponed ? nextDoseAfter(r, r.seriesDue) : r.due;
+  for (var i = 0; due != null && !due.isAfter(last) && i < 100000; i++) {
+    if (wanted.contains(due)) return due;
+    due = nextDoseAfter(r, due);
   }
   return r.due;
 }
+
+/// [at] más [minutes], contando los días enteros como días de calendario (lo
+/// inverso de lo que hace `plannedAlertsFor`).
+DateTime _plusMinutes(DateTime at, int minutes) {
+  const day = 24 * 60;
+  final days = minutes ~/ day;
+  return DateTime(at.year, at.month, at.day + days, at.hour, at.minute + minutes - days * day);
+}
+
+/// Clave de una toma ya contestada (ver `planNotices.doneDoses`).
+String doneDoseKey(String reminderId, DateTime occurrence) =>
+    '$reminderId|${wallKey(occurrence)}';
+
+/// Avisos por recordatorio que se reservan antes de repartir el resto del tope.
+const int _guaranteedPerReminder = 2;
 
 /// Avisos que tiene que haber ahora para [reminders], ordenados por hora.
 ///
@@ -276,9 +357,15 @@ DateTime occurrenceDueFor(Reminder r, PlannedAlert a) {
 ///   Remi no se desbloquee, y lo que avisa poco no ocupa lugar de más.
 /// - Descarta los que faltan menos de [minLead] (el plugin no acepta horas
 ///   pasadas) y los que caen a menos de un minuto de un aviso pospuesto del
-///   mismo recordatorio ([snoozedAtMs]: id del recordatorio → instante).
-/// - Se queda con los [maxTotal] más próximos: Android (y Samsung) limitan
-///   las alarmas por app; el resto se programa en una reprogramación siguiente.
+///   mismo recordatorio ([snoozedAtMs]: id del recordatorio → instante). En una
+///   medicina, con [snoozedOccurrences] (id → toma pospuesta) solo se descarta
+///   el de esa toma: el de otra toma a esa hora se programa igual.
+/// - Se queda con [maxTotal]: Android (y Samsung) limitan las alarmas por
+///   app; el resto se programa en una reprogramación siguiente. Primero entran
+///   los dos avisos más próximos de cada recordatorio y después el resto, por
+///   hora: así una medicina de muchas tomas no deja sin avisos a los demás.
+/// - No avisa las tomas de [doneDoses] ([doneDoseKey]): ya se tocó "Tomada"
+///   y la app todavía no la anotó (Remi bloqueado).
 List<Notice> planNotices({
   required Iterable<Reminder> reminders,
   required DateTime now,
@@ -291,18 +378,21 @@ List<Notice> planNotices({
   Duration frequentHorizon = const Duration(days: 14),
   Duration minLead = const Duration(seconds: 5),
   Map<String, int> snoozedAtMs = const {},
+  Map<String, DateTime> snoozedOccurrences = const {},
+  Set<String> doneDoses = const {},
 }) {
   // [now] es hora de pared, como las fechas: se pasa a instante en la misma zona.
   final earliest =
       toInstant(now, location).millisecondsSinceEpoch + minLead.inMilliseconds;
   final horizonEnd = now.add(frequentHorizon);
   final perReminder = maxPerFrequent > maxPerReminder ? maxPerFrequent : maxPerReminder;
-  final candidates = <(PlannedAlert, tz.TZDateTime, Reminder)>[];
+  final candidates = <(PlannedAlert, tz.TZDateTime, Reminder, int)>[];
   final seen = <String>{};
   for (final r in reminders) {
     if (!r.isActive || !seen.add(r.id)) continue;
     final snoozed = snoozedAtMs[r.id];
     final alerts = plannedAlertsFor(r, now, maxCount: perReminder);
+    var rank = 0;
     for (var i = 0; i < alerts.length; i++) {
       final a = alerts[i];
       // Vienen ordenados: pasado el tope y el horizonte, no entra ninguno más.
@@ -310,30 +400,47 @@ List<Notice> planNotices({
       final at = toInstant(a.at, location);
       final ms = at.millisecondsSinceEpoch;
       if (ms < earliest) continue;
-      if (snoozed != null && (ms - snoozed).abs() < 60000) continue;
-      candidates.add((a, at, r));
+      if (snoozed != null && (ms - snoozed).abs() < 60000) {
+        final other = snoozedOccurrences[r.id];
+        if (other == null || occurrenceDueFor(r, a) == other) continue;
+      }
+      if (r.type == ReminderType.medicina &&
+          doneDoses.isNotEmpty &&
+          doneDoses.contains(doneDoseKey(r.id, occurrenceDueFor(r, a)))) {
+        continue;
+      }
+      candidates.add((a, at, r, rank++ < _guaranteedPerReminder ? 0 : 1));
     }
   }
-  candidates.sort((x, y) {
-    final byTime = x.$2.compareTo(y.$2);
-    if (byTime != 0) return byTime;
+  int byTime((PlannedAlert, tz.TZDateTime, Reminder, int) x,
+      (PlannedAlert, tz.TZDateTime, Reminder, int) y) {
+    final c = x.$2.compareTo(y.$2);
+    if (c != 0) return c;
     return NotificationIds.alertKey(x.$1).compareTo(NotificationIds.alertKey(y.$1));
-  });
-  final chosen = candidates.take(maxTotal < 0 ? 0 : maxTotal).toList();
+  }
+
+  candidates.sort((x, y) => x.$4 != y.$4 ? x.$4 - y.$4 : byTime(x, y));
+  final chosen = candidates.take(maxTotal < 0 ? 0 : maxTotal).toList()..sort(byTime);
   final ids = NotificationIds.assign([for (final c in chosen) c.$1]);
   final notices = <Notice>[];
-  for (final (a, at, r) in chosen) {
+  for (final (a, at, r, _) in chosen) {
     final occurrence = occurrenceDueFor(r, a);
-    final text = texts.alert(r, a, occurrence, detailed: detailed);
+    // El aviso de una toma pospuesta dice la hora pospuesta, pero lleva la de
+    // la toma en el payload.
+    final postponed = isPostponedDoseAlert(r, a);
+    // Las tomas tienen hora aunque la medicina se haya creado "todo el día".
+    final shown = usesDoseTimes(r) && !postponed && r.allDay ? r.copyWith(allDay: false) : r;
+    final text = texts.alert(shown, a, postponed ? r.due : occurrence, detailed: detailed);
     notices.add(Notice(
       id: ids[NotificationIds.alertKey(a)]!,
       at: at,
       title: text.title,
       body: text.body,
-      payload: NotificationPayloads.view(r.id, occurrence),
+      payload: NotificationPayloads.view(r.id, occurrence, r.type == ReminderType.medicina),
       style: NoticeStyle.alert,
       reminderId: r.id,
-      current: occurrence == r.due,
+      // En una medicina la actual es la de `seriesDue` (si no se pospuso, `due`).
+      current: occurrence == (r.type == ReminderType.medicina ? r.seriesDue : r.due),
       sensitive: detailed,
       occurrence: occurrence,
       reminderType: r.type,
@@ -383,6 +490,7 @@ ReconcilePlan reconcile({
   required Set<String> activeIds,
   Set<int>? pendingIds,
   bool rescheduleAll = false,
+  Set<int> staleSnoozes = const {},
 }) {
   final next = <int, LedgerEntry>{};
   final cancel = <int>{};
@@ -394,7 +502,7 @@ ReconcilePlan reconcile({
     if (!e.snooze || desiredIds.contains(id)) continue;
     final future = e.atMs > nowMs;
     final present = pendingIds == null || pendingIds.contains(id);
-    if (future && present && activeIds.contains(e.reminderId)) {
+    if (future && present && activeIds.contains(e.reminderId) && !staleSnoozes.contains(id)) {
       next[id] = e;
       kept++;
     } else if (future) {
@@ -445,13 +553,20 @@ ReconcilePlan reconcile({
 }
 
 /// Ids del vencimiento actual de [reminderId] que todavía no sonaron
-/// (incluido su pospuesto). Es lo que se cancela al tocar "Hecho".
+/// (incluido su pospuesto). Es lo que se cancela al tocar "Hecho". En una
+/// medicina, con [occurrence] son los de esa toma (no los de las otras).
 List<int> currentOccurrenceIds(
   Map<int, LedgerEntry> ledger,
   String reminderId,
-  int nowMs,
-) =>
+  int nowMs, [
+  DateTime? occurrence,
+]) =>
     [
       for (final MapEntry(key: id, value: e) in ledger.entries)
-        if (e.reminderId == reminderId && e.current && e.atMs > nowMs) id,
+        if (e.reminderId == reminderId &&
+            e.atMs > nowMs &&
+            (occurrence != null && e.occurrence != null
+                ? e.occurrence == occurrence
+                : e.current))
+          id,
     ]..sort();

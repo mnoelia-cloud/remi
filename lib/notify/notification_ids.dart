@@ -4,6 +4,7 @@
 // del aviso, así que todos los ids son positivos y menores que 2^31.
 import 'dart:convert';
 
+import '../domain/alerts.dart';
 import '../domain/models.dart';
 import 'time_math.dart';
 
@@ -20,6 +21,9 @@ abstract final class NotificationIds {
   /// Aviso de una sola vez: "Remi sigue abierto en la bandeja".
   static const int trayHint = 4;
 
+  /// Aviso de compra ("Revisa tu stock").
+  static const int restock = 5;
+
   /// Avisos de recordatorios: [alertBase, alertBase + alertSpan).
   static const int alertBase = 0x10000000;
   static const int alertSpan = 0x60000000;
@@ -31,12 +35,14 @@ abstract final class NotificationIds {
   static bool isAlert(int id) => id >= alertBase && id < alertBase + alertSpan;
   static bool isSnooze(int id) => id >= snoozeBase && id < snoozeBase + snoozeSpan;
 
-  /// Ids que maneja la reprogramación (los fijos 1..4 van aparte).
+  /// Ids que maneja la reprogramación (los fijos 1..5 van aparte).
   static bool isManaged(int id) => isAlert(id) || isSnooze(id);
 
-  /// Clave estable de un aviso: recordatorio, hora de pared y tipo.
+  /// Clave estable de un aviso: recordatorio, hora de pared y tipo. El de una
+  /// toma que coincide con la pospuesta lleva una marca, para que no se pisen.
   static String alertKey(PlannedAlert a) =>
-      '${a.reminderId}|${wallKey(a.at)}|${a.kind.name}';
+      '${a.reminderId}|${wallKey(a.at)}|${a.kind.name}'
+      '${a is CoincidentDoseAlert ? '|toma' : ''}';
 
   /// Id de un aviso. El mismo aviso da siempre el mismo id, así reprogramar
   /// no duplica ni pierde nada.

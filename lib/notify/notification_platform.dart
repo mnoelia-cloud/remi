@@ -277,7 +277,7 @@ class FlutterNotificationPlatform implements NotificationPlatform {
     final androidActions = <AndroidNotificationAction>[
       if (reminderButtons && reminderId != null) ...[
         AndroidNotificationAction(AndroidActionIds.done, doneLabel),
-        const AndroidNotificationAction(AndroidActionIds.snooze, NotificationTexts.snooze),
+        AndroidNotificationAction(AndroidActionIds.snooze, n.snoozeLabel),
       ],
       if (n.style == NoticeStyle.summary || n.style == NoticeStyle.summaryLater)
         const AndroidNotificationAction(
@@ -293,11 +293,11 @@ class FlutterNotificationPlatform implements NotificationPlatform {
       if (reminderButtons && reminderId != null) ...[
         WindowsAction(
           content: doneLabel,
-          arguments: NotificationPayloads.done(reminderId, n.occurrence),
+          arguments: NotificationPayloads.done(reminderId, n.occurrence, n.isMedicine),
         ),
         WindowsAction(
-          content: NotificationTexts.snooze,
-          arguments: NotificationPayloads.snooze(reminderId, n.occurrence),
+          content: n.snoozeLabel,
+          arguments: NotificationPayloads.snooze(reminderId, n.occurrence, n.isMedicine),
         ),
       ],
       if (n.style == NoticeStyle.summary || n.style == NoticeStyle.summaryLater)

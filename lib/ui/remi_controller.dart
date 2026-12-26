@@ -12,6 +12,7 @@ import '../domain/postpone.dart';
 import '../domain/repository.dart';
 import '../domain/streak.dart';
 import '../domain/suggestions.dart';
+import 'documents/photo_source.dart';
 import 'format.dart';
 import 'home_request.dart';
 import 'plan/photo_reader.dart';
@@ -38,6 +39,7 @@ class RemiController extends ChangeNotifier {
     BackupFiles? files,
     this.keepUnlocked,
     this.photos,
+    this.documentPhotos,
     this.loadWeeklyReview,
     this.setWeeklyReview,
     this.lockCheck,
@@ -57,6 +59,10 @@ class RemiController extends ChangeNotifier {
 
   /// Lector de fotos del plan de pagos. Null = no se ofrece.
   PhotoReader? photos;
+
+  /// Cámara, galería o archivo para las fotos de documentos. Null = no se
+  /// pueden agregar.
+  DocumentPhotoSource? documentPhotos;
 
   /// Interruptor "Revisión del domingo". Sin las dos, no se muestra.
   Future<bool> Function()? loadWeeklyReview;
@@ -139,7 +145,8 @@ class RemiController extends ChangeNotifier {
     if (isDisposed) return;
     _startMoney();
     _startExtras();
-    _sub ??= repository.watchAll().listen(
+    _startMedicines();
+    _sub ??=repository.watchAll().listen(
       (items) {
         if (isDisposed) return;
         _all = List.unmodifiable(items.where((r) => !r.deleted));
@@ -188,6 +195,80 @@ class RemiController extends ChangeNotifier {
         onError: (Object _) => settle(false),
       );
     }
+  }
+
+  // ---- Medicinas y fotos (fase 5) ----
+
+  List<DoseEntry> _doses = const [];
+  StreamSubscription<List<DoseEntry>>? _dosesSub;
+
+  MedicineRepository? get _medicines {
+    final Object r = repository;
+    return r is MedicineRepository ? r : null;
+  }
+
+  AttachmentRepository? get _attachments {
+    final Object r = repository;
+    return r is AttachmentRepository ? r : null;
+  }
+
+  /// Hay historial y stock de medicinas.
+  bool get hasMedicines => _medicines != null;
+
+  /// Hay dónde guardar fotos.
+  bool get hasAttachments => _attachments != null;
+
+  void _startMedicines() {
+    _dosesSub ??= _medicines?.watchDoses().listen((d) {
+      if (isDisposed) return;
+      _doses = List.unmodifiable(d);
+      notifyListeners();
+    }, onError: (Object _) {});
+  }
+
+  /// Anotaciones y movimientos de stock de una medicina.
+  List<DoseEntry> dosesFor(String reminderId) => [for (final d in _doses) if (d.reminderId == reminderId) d];
+
+  Future<Reminder?> byId(String id) => isDisposed ? Future.value() : repository.byId(id);
+
+  Future<DoseEntry?> takeDose(String id, {DateTime? at}) {
+    final m = _medicines;
+    return isDisposed || m == null ? Future.value() : m.takeDose(id, at: at);
+  }
+
+  Future<DoseEntry?> skipDose(String id, {DateTime? at}) {
+    final m = _medicines;
+    return isDisposed || m == null ? Future.value() : m.skipDose(id, at: at);
+  }
+
+  Future<void> undoDose(String doseId) {
+    final m = _medicines;
+    return isDisposed || m == null ? Future.value() : m.undoDose(doseId);
+  }
+
+  Future<DoseEntry?> addStock(String id, int units) async {
+    final m = _medicines;
+    return isDisposed || m == null ? null : await m.addStock(id, units);
+  }
+
+  Future<DoseEntry?> setStock(String id, int units) async {
+    final m = _medicines;
+    return isDisposed || m == null ? null : await m.setStock(id, units);
+  }
+
+  /// Fotos de un recordatorio; null si no hay dónde o si está bloqueado.
+  Stream<List<Attachment>>? watchAttachments(String reminderId) =>
+      isDisposed ? null : _attachments?.watchAttachments(reminderId: reminderId);
+
+  Future<void> addAttachment(String reminderId, List<int> bytes) async {
+    final a = _attachments;
+    if (isDisposed || a == null) return;
+    await a.addAttachment(reminderId: reminderId, bytes: bytes);
+  }
+
+  Future<void> deleteAttachment(String id) {
+    final a = _attachments;
+    return isDisposed || a == null ? Future.value() : a.deleteAttachment(id);
   }
 
   // ---- Dinero (fase 2) ----
@@ -454,6 +535,7 @@ class RemiController extends ChangeNotifier {
     _sub = null;
     _peopleSub?.cancel();
     _paymentsSub?.cancel();
+    _dosesSub?.cancel();
     super.dispose();
   }
 }

@@ -45,7 +45,10 @@ class SyncDevice {
 
 /// Resultado de la última sincronización.
 class SyncOutcome {
-  const SyncOutcome({required this.sent, required this.received, required this.at});
+  const SyncOutcome({required this.sent, required this.received, required this.at, this.pendingPhotos = 0});
+
+  /// Fotos que no entraron esta vez: viajan al volver a sincronizar.
+  final int pendingPhotos;
 
   /// Cambios que aplicaron los otros dispositivos.
   final int sent;

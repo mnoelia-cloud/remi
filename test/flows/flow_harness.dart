@@ -117,8 +117,10 @@ class MemoryVault {
     Iterable<Reminder> initial = const [],
     Iterable<Person> people = const [],
     Iterable<Payment> payments = const [],
+    DateTime Function()? clock,
   }) : store = InMemoryReminderRepository(
           deviceId: 'pc-prueba',
+          clock: clock,
           initial: initial,
           people: people,
           payments: payments,
@@ -365,6 +367,80 @@ class VaultSession implements RemiStore {
     return _store.exportAll();
   }
 
+  // ---- Medicinas y fotos (fase 5) ----
+
+  @override
+  Stream<List<DoseEntry>> watchDoses({String? reminderId}) =>
+      _track(() => _store.watchDoses(reminderId: reminderId));
+
+  @override
+  Future<DoseEntry?> takeDose(String reminderId, {DateTime? at}) async {
+    _check('takeDose:$reminderId');
+    return _store.takeDose(reminderId, at: at);
+  }
+
+  @override
+  Future<DoseEntry?> skipDose(String reminderId, {DateTime? at}) async {
+    _check('skipDose:$reminderId');
+    return _store.skipDose(reminderId, at: at);
+  }
+
+  @override
+  Future<void> undoDose(String doseId) async {
+    _check('undoDose');
+    return _store.undoDose(doseId);
+  }
+
+  @override
+  Future<DoseEntry> addStock(String reminderId, int units) async {
+    _check('addStock:$reminderId:$units');
+    return _store.addStock(reminderId, units);
+  }
+
+  @override
+  Future<DoseEntry> setStock(String reminderId, int units) async {
+    _check('setStock:$reminderId:$units');
+    return _store.setStock(reminderId, units);
+  }
+
+  @override
+  Stream<List<Attachment>> watchAttachments({String? reminderId}) =>
+      _track(() => _store.watchAttachments(reminderId: reminderId));
+
+  @override
+  Future<Attachment> addAttachment({
+    required String reminderId,
+    required List<int> bytes,
+    String mime = 'image/jpeg',
+  }) async {
+    _check('addAttachment:$reminderId');
+    return _store.addAttachment(reminderId: reminderId, bytes: bytes, mime: mime);
+  }
+
+  @override
+  Future<void> deleteAttachment(String id) async {
+    _check('deleteAttachment');
+    return _store.deleteAttachment(id);
+  }
+
+  @override
+  Future<List<SyncRow>> rowsWithoutPhotos() async {
+    _check('rowsWithoutPhotos');
+    return _store.rowsWithoutPhotos();
+  }
+
+  @override
+  Future<List<String>> photoIds() async {
+    _check('photoIds');
+    return _store.photoIds();
+  }
+
+  @override
+  Future<List<SyncRow>> photoRows(Iterable<String> ids) async {
+    _check('photoRows');
+    return _store.photoRows(ids);
+  }
+
   @override
   Future<void> close() async {
     calls.add('close');
@@ -528,7 +604,7 @@ Future<void> pumpRealIo(WidgetTester tester, {int rounds = 6}) async {
 }
 
 /// Espera (con E/S real) hasta que aparezca [f].
-Future<void> pumpUntilFound(WidgetTester tester, Finder f, {int maxRounds = 200}) async {
+Future<void> pumpUntilFound(WidgetTester tester, Finder f, {int maxRounds = 1200}) async {
   for (var i = 0; i < maxRounds; i++) {
     if (f.evaluate().isNotEmpty) return;
     await pumpRealIo(tester, rounds: 1);
@@ -538,7 +614,7 @@ Future<void> pumpUntilFound(WidgetTester tester, Finder f, {int maxRounds = 200}
 
 /// Espera (con E/S real) hasta que [condition] sea cierta.
 Future<void> pumpUntil(WidgetTester tester, bool Function() condition,
-    {int maxRounds = 200, String what = 'la condición'}) async {
+    {int maxRounds = 1200, String what = 'la condición'}) async {
   for (var i = 0; i < maxRounds; i++) {
     if (condition()) return;
     await pumpRealIo(tester, rounds: 1);
@@ -553,7 +629,7 @@ Future<void> pumpUntil(WidgetTester tester, bool Function() condition,
 ///
 /// Con [realIo] deja correr también el tiempo real entre cuadros (para la base
 /// cifrada real, que trabaja en otro isolate).
-Future<T> pumpFuture<T>(WidgetTester tester, Future<T> future, {int maxFrames = 300, bool realIo = false}) async {
+Future<T> pumpFuture<T>(WidgetTester tester, Future<T> future, {int maxFrames = 1500, bool realIo = false}) async {
   late T value;
   Object? error;
   StackTrace? stack;

@@ -105,6 +105,17 @@ abstract final class RemiColors {
   static const listCasa = Color(0xFF7D8087);
   static const listSalud = Color(0xFFB8B2A6);
   static const listDocumentos = Color(0xFF55585F);
+
+  // ---- Calendario (fase 5): un color por tipo, siempre junto a su forma. ----
+  // Ninguno es rojo: el rojo queda para lo urgente y vencido.
+  static const typeFecha = Color(0xFFE2B454);
+  static const typeMeDeben = Color(0xFF86C07F);
+  static const typeDebo = Color(0xFFE08C4C);
+  static const typeFactura = Color(0xFF74A3DA);
+  static const typeTarea = bone;
+  static const typeMedicina = Color(0xFF5FC4B8);
+  static const typeDocumento = Color(0xFFB7A1E0);
+  static const typePrestado = Color(0xFFD99BC0);
 }
 
 abstract final class RemiFonts {

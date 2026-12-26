@@ -20,6 +20,8 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/money.dart';
 import '../domain/repository.dart';
 import 'desktop/desktop_home.dart';
+import 'documents/device_photo_source.dart';
+import 'documents/photo_source.dart';
 import 'home_request.dart';
 import 'mobile/mobile_home.dart';
 import 'money/contact_links.dart';
@@ -30,6 +32,7 @@ import 'sync/sync_controller.dart';
 import 'sync/sync_io.dart';
 import 'widgets/common.dart';
 
+export 'documents/photo_source.dart';
 export 'home_request.dart';
 export 'localization.dart';
 export 'plan/photo_reader.dart';
@@ -56,8 +59,13 @@ class RemiHome extends StatefulWidget {
     this.loadWeeklyReview,
     this.setWeeklyReview,
     this.photoReader,
+    this.documentPhotos,
     this.isLocked,
   });
+
+  /// Fotos de documentos; por omisión, cámara o galería en Android y archivo en
+  /// la PC.
+  final DocumentPhotoSource? documentPhotos;
 
   /// Si Remi ya se bloqueó. En segundo plano no se dibujan cuadros y esta
   /// pantalla puede seguir montada un rato con la sesión cerrada.
@@ -124,6 +132,7 @@ class RemiHome extends StatefulWidget {
 }
 
 final PhotoReader _deviceReader = MlKitPhotoReader();
+final DocumentPhotoSource _deviceDocumentPhotos = DeviceDocumentPhotoSource();
 
 class _RemiHomeState extends State<RemiHome> {
   late RemiController _controller;
@@ -149,6 +158,7 @@ class _RemiHomeState extends State<RemiHome> {
     files: widget.backupFiles,
     keepUnlocked: widget.keepUnlocked,
     photos: _photos,
+    documentPhotos: widget.documentPhotos ?? _deviceDocumentPhotos,
     loadWeeklyReview: widget.loadWeeklyReview,
     setWeeklyReview: widget.setWeeklyReview,
     lockCheck: widget.isLocked,
@@ -197,6 +207,7 @@ class _RemiHomeState extends State<RemiHome> {
         ..files = widget.backupFiles ?? const FilePickerBackupFiles()
         ..keepUnlocked = widget.keepUnlocked
         ..photos = _photos
+        ..documentPhotos = widget.documentPhotos ?? _deviceDocumentPhotos
         ..loadWeeklyReview = widget.loadWeeklyReview
         ..setWeeklyReview = widget.setWeeklyReview
         ..lockCheck = widget.isLocked;

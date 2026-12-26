@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import '../domain/doses.dart';
 import '../domain/models.dart';
 import '../domain/money.dart';
 import '../domain/recurrence.dart';
@@ -14,10 +17,16 @@ abstract interface class ReminderStore implements ReminderRepository {
 }
 
 /// El repositorio completo de un dispositivo: recordatorios, dinero (personas
-/// y pagos) y preferencias locales. Lo implementan [DriftReminderRepository]
+/// y pagos), medicinas, fotos y preferencias locales. Lo implementan [DriftReminderRepository]
 /// (la base cifrada) e [InMemoryReminderRepository].
 abstract interface class RemiStore
-    implements ReminderStore, MoneyRepository, SettingsStore, SyncStore {
+    implements
+        ReminderStore,
+        MoneyRepository,
+        SettingsStore,
+        SyncStore,
+        MedicineRepository,
+        AttachmentRepository {
   /// Todas las personas, incluidas las borradas (para la sincronización).
   Future<List<Person>> allPeopleIncludingDeleted();
 
@@ -67,10 +76,23 @@ class RepositoryRules {
   Reminder prepareForSave(Reminder r) {
     final until = r.repeat.until;
     final anchor = r.anchorDue;
+    final times = normalizeDoseTimes(r.doseTimes);
+    final lent = r.lentOn;
+    var due = normalizeWallClock(r.due);
+    var allDay = r.allDay;
+    if (r.type == ReminderType.medicina && times.isNotEmpty && anchor == null) {
+      due = _snapToDose(r.copyWith(doseTimes: times), due);
+      allDay = false;
+    }
     return r.copyWith(
       id: r.id.isEmpty ? newId() : null,
       timeZone: r.timeZone.isEmpty ? zone() : null,
-      due: normalizeWallClock(r.due),
+      due: due,
+      allDay: allDay,
+      doseTimes: times,
+      doseUnits: r.doseUnits < 1 ? 1 : r.doseUnits,
+      stockWarnDays: r.stockWarnDays < 0 ? 0 : r.stockWarnDays,
+      lentOn: lent == null ? null : DateTime(lent.year, lent.month, lent.day),
       anchorDue: anchor == null ? null : normalizeWallClock(anchor),
       repeat: until == null
           ? null
@@ -84,6 +106,15 @@ class RepositoryRules {
       updatedAt: stamp(),
       originDevice: deviceId,
     );
+  }
+
+  /// [due] puesto en un horario de toma: igual si ya lo es; si no, la primera
+  /// toma que le sigue (o la última del día si no hay ninguna).
+  DateTime _snapToDose(Reminder r, DateTime due) {
+    final minute = due.hour * 60 + due.minute;
+    DateTime at(int m) => DateTime(due.year, due.month, due.day, m ~/ 60, m % 60);
+    if (r.doseTimes.contains(minute)) return at(minute);
+    return nextDoseAfter(r.copyWith(due: due, clearAnchor: true), due) ?? at(r.doseTimes.last);
   }
 
   /// [r] como hecho. Con [at], ese sello (el mismo que el del siguiente: ver
@@ -130,6 +161,8 @@ class RepositoryRules {
         notes: '',
         clearAmount: true,
         clearPerson: true,
+        doseTimes: const [],
+        clearLentOn: true,
         updatedAt: stamp(),
         originDevice: deviceId,
       );
@@ -170,6 +203,187 @@ class RepositoryRules {
       originDevice: deviceId,
     );
   }
+
+  // ---- Medicinas (fase 5) ----
+
+  /// "Tomada" o "Saltear" en la medicina [r]. [doses]: sus anotaciones vivas.
+  /// Devuelve lo que hay que guardar (cada parte puede ser null).
+  ({DoseEntry? entry, Reminder? reminder}) recordDose(
+    Reminder r,
+    DoseKind kind,
+    List<DoseEntry> doses, {
+    DateTime? at,
+  }) {
+    const nothing = (entry: null, reminder: null);
+    if (r.deleted || r.type != ReminderType.medicina || (at == null && !r.isActive)) return nothing;
+    final now = clock();
+    var slot = at == null ? pendingDoseSlot(r, now) : normalizeWallClock(at);
+    // Un aviso de una pospuesta puede traer la hora pospuesta: es la toma del
+    // ancla, todavía pendiente o ya anotada. Nunca si esa hora es la de otra toma.
+    if (at != null && !isScheduledDoseSlot(r, slot)) {
+      if (r.isPostponed && slot == r.due) {
+        slot = r.seriesDue;
+      } else {
+        final logged = doses
+            .where((d) => !d.deleted && d.prevAnchorDue != null && d.prevDue == slot)
+            .firstOrNull;
+        if (logged != null) slot = logged.at;
+      }
+    }
+    final id = doseId(r.id, slot);
+    final existing = doses.where((d) => d.id == id && !d.deleted).firstOrNull;
+    final advances = r.isActive && !slot.isBefore(r.seriesDue);
+    final recorded = {for (final d in doses) if (!d.deleted) d.id, id};
+    if (existing != null && existing.kind == kind) {
+      return (entry: null, reminder: slot == r.seriesDue && r.isActive ? _advance(r, slot, recorded) : null);
+    }
+    final units = kind == DoseKind.tomada ? r.doseUnits : 0;
+    final entry = existing != null && !advances
+        ? existing.copyWith(kind: kind, units: units, updatedAt: stamp(), originDevice: deviceId)
+        : DoseEntry(
+            id: id,
+            reminderId: r.id,
+            at: slot,
+            kind: kind,
+            units: units,
+            updatedAt: stamp(),
+            originDevice: deviceId,
+            prevDue: advances ? r.due : null,
+            prevAllDay: advances && r.allDay,
+            prevAnchorDue: advances ? r.anchorDue : null,
+            prevAnchorAllDay: advances && r.anchorAllDay,
+          );
+    return (entry: entry, reminder: advances ? _advance(r, slot, recorded) : null);
+  }
+
+  /// [r] con `due` en la toma que sigue a [slot] (salteando días anteriores a
+  /// hoy y tomas ya anotadas), o hecha si no queda ninguna.
+  Reminder _advance(Reminder r, DateTime slot, Set<String> recorded) {
+    final now = clock();
+    final today = DateTime(now.year, now.month, now.day);
+    var next = nextDoseAfter(r, slot);
+    for (var i = 0;
+        next != null && (next.isBefore(today) || recorded.contains(doseId(r.id, next))) && i < 100000;
+        i++) {
+      next = nextDoseAfter(r, next);
+    }
+    return r.copyWith(
+      due: normalizeWallClock(next ?? slot),
+      allDay: !usesDoseTimes(r) && r.seriesAllDay,
+      clearAnchor: true,
+      repeat: pinDayOfMonth(r.repeat, r.seriesDue),
+      status: next == null ? ReminderStatus.hecho : null,
+      updatedAt: stamp(),
+      originDevice: deviceId,
+    );
+  }
+
+  /// Tras fusionar con otro equipo: si la toma pendiente de [r] ya está anotada,
+  /// `due` avanza. Devuelve null si ya está bien.
+  Reminder? reconcileDoses(Reminder r, List<DoseEntry> doses) {
+    if (!r.isActive || r.type != ReminderType.medicina) return null;
+    final recorded = {for (final d in doses) if (!d.deleted) d.id};
+    if (!recorded.contains(doseId(r.id, r.seriesDue))) return null;
+    return _advance(r, r.seriesDue, recorded);
+  }
+
+  /// Se anotó hace poco (ventana de "Deshacer").
+  bool _recent(DoseEntry d) {
+    final at = d.updatedAt;
+    return at != null && clock().difference(at) <= const Duration(hours: 24);
+  }
+
+  /// El recordatorio como estaba antes de [d], o null si no hay que moverlo.
+  Reminder? restoreBeforeDose(Reminder r, DoseEntry d) {
+    final prev = d.prevDue;
+    if (prev == null || r.deleted || !_recent(d)) return null;
+    final anchor = d.prevAnchorDue;
+    return r.copyWith(
+      status: ReminderStatus.activo,
+      due: prev,
+      allDay: d.prevAllDay,
+      clearAnchor: anchor == null,
+      anchorDue: anchor,
+      anchorAllDay: anchor == null ? null : d.prevAnchorAllDay,
+      updatedAt: stamp(),
+      originDevice: deviceId,
+    );
+  }
+
+  /// La anotación que revierte `undoComplete` en una medicina: la última que
+  /// movió `due` en las últimas 24 horas, o null.
+  DoseEntry? lastDose(Iterable<DoseEntry> doses) {
+    DoseEntry? last;
+    for (final d in doses) {
+      if (d.deleted || d.prevDue == null || !_recent(d)) continue;
+      if (last == null) {
+        last = d;
+        continue;
+      }
+      final c = d.updatedAt!.compareTo(last.updatedAt!);
+      if (c > 0 || (c == 0 && d.at.isAfter(last.at))) last = d;
+    }
+    return last;
+  }
+
+  /// Un movimiento de stock ([units] es la diferencia).
+  DoseEntry stockEntry(Reminder r, DoseKind kind, int units) => DoseEntry(
+        id: newId(),
+        reminderId: r.id,
+        at: normalizeWallClock(clock()),
+        kind: kind,
+        units: units,
+        updatedAt: stamp(),
+        originDevice: deviceId,
+      );
+
+  DoseEntry tombstoneDose(DoseEntry d) => d.copyWith(
+        deleted: true,
+        units: 0,
+        clearPrevious: true,
+        updatedAt: stamp(),
+        originDevice: deviceId,
+      );
+
+  /// Anotación o foto guardada de nuevo al deshacer el borrado de su recordatorio.
+  DoseEntry reviveDose(DoseEntry d) =>
+      d.copyWith(deleted: false, updatedAt: stamp(), originDevice: deviceId);
+
+  // ---- Fotos (fase 5) ----
+
+  /// Valida y arma una foto nueva. [alive]: cuántas tiene ya el recordatorio.
+  Attachment prepareAttachment(String reminderId, List<int> bytes, String mime, int alive) {
+    if (bytes.isEmpty || bytes.length > kMaxPhotoBytes) {
+      throw ArgumentError('La foto está vacía o es demasiado grande.');
+    }
+    if (!mime.startsWith('image/') || mime.length > 64) {
+      throw ArgumentError('Solo se guardan imágenes.');
+    }
+    if (alive >= kMaxPhotosPerReminder) {
+      throw ArgumentError('Como máximo $kMaxPhotosPerReminder fotos.');
+    }
+    final at = stamp();
+    return Attachment(
+      id: newId(),
+      reminderId: reminderId,
+      mime: mime,
+      bytes: Uint8List.fromList(bytes),
+      createdAt: at,
+      updatedAt: at,
+      originDevice: deviceId,
+    );
+  }
+
+  Attachment tombstoneAttachment(Attachment a) => a.copyWith(
+        deleted: true,
+        mime: '',
+        bytes: Uint8List(0),
+        updatedAt: stamp(),
+        originDevice: deviceId,
+      );
+
+  Attachment reviveAttachment(Attachment a) =>
+      a.copyWith(deleted: false, updatedAt: stamp(), originDevice: deviceId);
 
   // ---- Dinero (fase 2) ----
 
@@ -283,6 +497,20 @@ String _nameKey(String name) {
     buf.write(plain[ch] ?? ch);
   }
   return buf.toString();
+}
+
+/// Orden del historial de tomas: por hora, anotación e id.
+int compareDoses(DoseEntry a, DoseEntry b) {
+  var c = a.at.compareTo(b.at);
+  if (c != 0) return c;
+  c = (a.updatedAt?.millisecondsSinceEpoch ?? 0).compareTo(b.updatedAt?.millisecondsSinceEpoch ?? 0);
+  return c != 0 ? c : a.id.compareTo(b.id);
+}
+
+/// Orden de las fotos: de la más vieja a la más nueva.
+int compareAttachments(Attachment a, Attachment b) {
+  final c = a.createdAt.compareTo(b.createdAt);
+  return c != 0 ? c : a.id.compareTo(b.id);
 }
 
 /// Orden de los pagos: por fecha, luego por cuándo se anotaron y por id.

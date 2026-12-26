@@ -322,11 +322,13 @@ void repositoryContract(String name, StoreFactory create) {
         expect(dues, [DateTime(2029, 2, 28), DateTime(2030, 2, 28), DateTime(2031, 2, 28), DateTime(2032, 2, 29)]);
       });
 
-      test('medicina diaria atrasada sigue desde hoy', () async {
+      test('medicina diaria atrasada: anota la de hoy y sigue mañana, sin crear otra', () async {
         final r = await repo.save(draft('Pastillas', DateTime(2026, 12, 8, 8),
             type: ReminderType.medicina, repeat: const RepeatRule(freq: RepeatFreq.diaria)));
-        final next = await repo.complete(r.id);
-        expect(next!.due, DateTime(2026, 12, 12, 8));
+        expect(await repo.complete(r.id), isNull);
+        expect((await repo.byId(r.id))!.due, DateTime(2026, 12, 13, 8));
+        expect((await repo.watchDoses().first).single.at, DateTime(2026, 12, 12, 8));
+        expect(await repo.allIncludingDeleted(), hasLength(1));
       });
 
       test('factura atrasada no saltea meses', () async {
@@ -380,13 +382,14 @@ void repositoryContract(String name, StoreFactory create) {
         final r = await repo.save(draft('Pastillas', DateTime(2026, 12, 13, 8),
             type: ReminderType.medicina, repeat: const RepeatRule(freq: RepeatFreq.diaria)));
         final p = await repo.save(postponeOccurrence(r, DateTime(2026, 12, 13, 9)));
-        final next = (await repo.complete(p.id))!;
+        expect(await repo.complete(p.id), isNull);
+        final next = (await repo.byId(p.id))!;
         expect(next.due, DateTime(2026, 12, 14, 8));
         expect(next.allDay, isFalse);
         expect(next.anchorDue, isNull);
         // Y la serie sigue a las 08:00.
-        final after = (await repo.complete(next.id))!;
-        expect(after.due, DateTime(2026, 12, 15, 8));
+        await repo.complete(p.id);
+        expect((await repo.byId(p.id))!.due, DateTime(2026, 12, 15, 8));
       });
 
       test('varios pospuestos seguidos: el siguiente sale de la primera ancla', () async {
@@ -395,7 +398,8 @@ void repositoryContract(String name, StoreFactory create) {
             type: ReminderType.medicina, repeat: const RepeatRule(freq: RepeatFreq.diaria)));
         r = await repo.save(postponeOccurrence(r, DateTime(2026, 12, 13, 9)));
         r = await repo.save(postponeOccurrence(r, DateTime(2026, 12, 13, 20)));
-        expect((await repo.complete(r.id))!.due, DateTime(2026, 12, 14, 8));
+        await repo.complete(r.id);
+        expect((await repo.byId(r.id))!.due, DateTime(2026, 12, 14, 8));
       });
 
       test('anual del 13/12 pospuesta a mañana: el siguiente es el 13/12 del año próximo', () async {
@@ -435,18 +439,18 @@ void repositoryContract(String name, StoreFactory create) {
         final r = await repo.save(draft('Pastillas', DateTime(2026, 12, 13, 8),
             type: ReminderType.medicina, repeat: const RepeatRule(freq: RepeatFreq.diaria)));
         final p = await repo.save(postponeOccurrence(r, DateTime(2026, 12, 13, 9)));
-        final next = (await repo.complete(p.id))!;
-        await repo.undoComplete(p.id, createdNextId: next.id);
+        await repo.complete(p.id);
+        await repo.undoComplete(p.id);
 
         final back = (await repo.byId(p.id))!;
         expect(back.status, ReminderStatus.activo);
         expect(back.due, DateTime(2026, 12, 13, 9));
         expect(back.anchorDue, DateTime(2026, 12, 13, 8));
-        expect(await repo.byId(next.id), isNull);
+        expect(await repo.watchDoses().first, isEmpty);
         expect(await repo.watchActive().first, hasLength(1));
 
-        final again = (await repo.complete(p.id))!;
-        expect(again.due, DateTime(2026, 12, 14, 8));
+        await repo.complete(p.id);
+        expect((await repo.byId(p.id))!.due, DateTime(2026, 12, 14, 8));
       });
 
       test('algo que no se repite: posponer solo mueve la fecha', () async {

@@ -1,9 +1,11 @@
 import 'package:drift/drift.dart';
 
+import '../domain/doses.dart';
 import '../domain/models.dart';
 import '../domain/money.dart';
 import '../domain/repository.dart';
 import 'db/database.dart';
+import 'db/medicine_mapping.dart';
 import 'db/money_mapping.dart';
 import 'db/reminder_mapping.dart';
 import 'repository_rules.dart';
@@ -12,7 +14,8 @@ import 'sync_store.dart';
 import 'db/sync_rows.dart';
 
 /// [RemiStore] sobre la base cifrada (drift + SQLite3 Multiple Ciphers):
-/// recordatorios, personas, pagos y preferencias de este dispositivo.
+/// recordatorios, personas, pagos, tomas, fotos y preferencias de este
+/// dispositivo.
 ///
 /// Misma conducta que [InMemoryReminderRepository]: borrado lógico,
 /// `updatedAt`/`originDevice` en cada cambio, "Hecho" crea el siguiente si se
@@ -27,6 +30,10 @@ class DriftReminderRepository implements RemiStore, BatchReminderRepository {
 
   final RemiDatabase db;
   final RepositoryRules _rules;
+
+  /// Tomas y fotos que se borraron junto con su recordatorio, para que
+  /// "Deshacer" (guardarlo de nuevo) las devuelva. Solo en memoria.
+  final Map<String, ({List<DoseEntry> doses, List<Attachment> photos})> _removed = {};
 
   // ---- Recordatorios ----
 
@@ -62,7 +69,9 @@ class DriftReminderRepository implements RemiStore, BatchReminderRepository {
   /// El cuerpo de [save]; se llama dentro de una transacción.
   Future<Reminder> _save(Reminder reminder) async {
     final r = _rules.prepareForSave(reminder);
+    final undeleted = !r.deleted && ((await _row(r.id))?.deleted ?? false);
     await _upsert(r);
+    if (undeleted) await _revive(r.id);
     if (r.deleted || !_rules.paymentCompletes(r, balanceCents(r, await _paymentsOf(r.id)))) return r;
     await _complete(r);
     return reminderFromRow((await _row(r.id))!);
@@ -74,6 +83,8 @@ class DriftReminderRepository implements RemiStore, BatchReminderRepository {
       final row = await _row(id);
       if (row == null || row.deleted) return;
       await _upsert(_rules.tombstone(reminderFromRow(row)));
+      final removed = await _removeChildren(id);
+      if (removed.doses.isNotEmpty || removed.photos.isNotEmpty) _removed[id] = removed;
     });
   }
 
@@ -84,6 +95,10 @@ class DriftReminderRepository implements RemiStore, BatchReminderRepository {
       if (row == null) return null;
       final current = reminderFromRow(row);
       if (!current.isActive) return null;
+      if (current.type == ReminderType.medicina) {
+        await _recordDose(current, DoseKind.tomada);
+        return null;
+      }
       final left = _rules.settlementCents(current, await _paymentsOf(id));
       if (left > 0) await _upsertPayment(_rules.settlement(current, left));
       return _complete(current);
@@ -96,6 +111,13 @@ class DriftReminderRepository implements RemiStore, BatchReminderRepository {
       final row = await _row(id);
       if (row == null || row.deleted) return;
       final current = reminderFromRow(row);
+      if (current.type == ReminderType.medicina && createdNextId == null) {
+        final dose = _rules.lastDose(await _dosesOf(id));
+        if (dose != null) {
+          await _undoDose(dose);
+          return;
+        }
+      }
       final wasDone = current.status == ReminderStatus.hecho;
       if (wasDone) {
         await _upsert(_rules.reopen(current));
@@ -210,6 +232,96 @@ class DriftReminderRepository implements RemiStore, BatchReminderRepository {
   Future<List<Payment>> allPaymentsIncludingDeleted() async =>
       _paymentsToDomain(await (db.select(db.payments)..orderBy(_paymentOrder)).get());
 
+  // ---- Medicinas ----
+
+  @override
+  Stream<List<DoseEntry>> watchDoses({String? reminderId}) {
+    final q = db.select(db.doseLog)
+      ..where((t) {
+        final alive = t.deleted.equals(false);
+        return reminderId == null ? alive : alive & t.reminderId.equals(reminderId);
+      });
+    return q.watch().map((rows) => List.unmodifiable(rows.map(doseFromRow).toList()..sort(compareDoses)));
+  }
+
+  @override
+  Future<DoseEntry?> takeDose(String reminderId, {DateTime? at}) =>
+      _doseAction(reminderId, DoseKind.tomada, at);
+
+  @override
+  Future<DoseEntry?> skipDose(String reminderId, {DateTime? at}) =>
+      _doseAction(reminderId, DoseKind.salteada, at);
+
+  @override
+  Future<void> undoDose(String doseId) {
+    return db.transaction(() async {
+      final row = await _doseRow(doseId);
+      if (row == null || row.deleted) return;
+      await _undoDose(doseFromRow(row));
+    });
+  }
+
+  @override
+  Future<DoseEntry> addStock(String reminderId, int units) {
+    if (units <= 0) throw ArgumentError('La carga debe ser mayor que cero.');
+    return db.transaction(() async {
+      final entry = _rules.stockEntry(await _medicine(reminderId), DoseKind.carga, units);
+      await _upsertDose(entry);
+      return entry;
+    });
+  }
+
+  @override
+  Future<DoseEntry> setStock(String reminderId, int units) {
+    if (units < 0) throw ArgumentError('El stock no puede ser negativo.');
+    return db.transaction(() async {
+      final r = await _medicine(reminderId);
+      final current = stockRemaining(reminderId, await _dosesOf(reminderId)) ?? 0;
+      final entry = _rules.stockEntry(r, DoseKind.ajuste, units - current);
+      await _upsertDose(entry);
+      return entry;
+    });
+  }
+
+  // ---- Fotos ----
+
+  @override
+  Stream<List<Attachment>> watchAttachments({String? reminderId}) {
+    final q = db.select(db.attachments)
+      ..where((t) {
+        final alive = t.deleted.equals(false);
+        return reminderId == null ? alive : alive & t.reminderId.equals(reminderId);
+      });
+    return q
+        .watch()
+        .map((rows) => List.unmodifiable(rows.map(attachmentFromRow).toList()..sort(compareAttachments)));
+  }
+
+  @override
+  Future<Attachment> addAttachment({
+    required String reminderId,
+    required List<int> bytes,
+    String mime = 'image/jpeg',
+  }) {
+    return db.transaction(() async {
+      final row = await _row(reminderId);
+      if (row == null || row.deleted) throw ArgumentError('El recordatorio de la foto no existe.');
+      final photo =
+          _rules.prepareAttachment(reminderId, bytes, mime, (await _photoIdsOf(reminderId)).length);
+      await _upsertAttachment(photo);
+      return photo;
+    });
+  }
+
+  @override
+  Future<void> deleteAttachment(String id) {
+    return db.transaction(() async {
+      final row = await _attachmentRow(id);
+      if (row == null || row.deleted) return;
+      await _upsertAttachment(_rules.tombstoneAttachment(attachmentFromRow(row)));
+    });
+  }
+
   // ---- Preferencias de este dispositivo ----
 
   @override
@@ -228,6 +340,114 @@ class DriftReminderRepository implements RemiStore, BatchReminderRepository {
   Future<void> close() => db.close();
 
   // ---- Interno ----
+
+  Future<DoseEntry?> _doseAction(String reminderId, DoseKind kind, DateTime? at) {
+    return db.transaction(() async {
+      final row = await _row(reminderId);
+      if (row == null || row.deleted) return null;
+      return _recordDose(reminderFromRow(row), kind, at: at);
+    });
+  }
+
+  Future<DoseEntry?> _recordDose(Reminder r, DoseKind kind, {DateTime? at}) async {
+    final result = _rules.recordDose(r, kind, await _dosesOf(r.id), at: at);
+    if (result.entry != null) await _upsertDose(result.entry!);
+    if (result.reminder != null) await _upsert(result.reminder!);
+    return result.entry;
+  }
+
+  Future<void> _undoDose(DoseEntry dose) async {
+    final row = await _row(dose.reminderId);
+    final restored = row == null ? null : _rules.restoreBeforeDose(reminderFromRow(row), dose);
+    await _upsertDose(_rules.tombstoneDose(dose));
+    if (restored != null) await _upsert(restored);
+  }
+
+  Future<Reminder> _medicine(String id) async {
+    final row = await _row(id);
+    if (row == null || row.deleted || row.type != ReminderType.medicina.name) {
+      throw ArgumentError('La medicina no existe.');
+    }
+    return reminderFromRow(row);
+  }
+
+  /// Lápidas para las tomas y fotos vivas de [reminderId]; devuelve cómo estaban.
+  Future<({List<DoseEntry> doses, List<Attachment> photos})> _removeChildren(String reminderId) async {
+    final doses = await _dosesOf(reminderId);
+    for (final d in doses) {
+      await _upsertDose(_rules.tombstoneDose(d));
+    }
+    final photos = <Attachment>[];
+    for (final id in await _photoIdsOf(reminderId)) {
+      final photo = attachmentFromRow((await _attachmentRow(id))!);
+      photos.add(photo);
+      await _upsertAttachment(_rules.tombstoneAttachment(photo));
+    }
+    return (doses: doses, photos: photos);
+  }
+
+  Future<void> _revive(String reminderId) async {
+    final removed = _removed[reminderId];
+    if (removed == null) return;
+    for (final d in removed.doses) {
+      if ((await _doseRow(d.id))?.deleted ?? false) await _upsertDose(_rules.reviveDose(d));
+    }
+    for (final a in removed.photos) {
+      if ((await _attachmentRow(a.id))?.deleted ?? false) {
+        await _upsertAttachment(_rules.reviveAttachment(a));
+      }
+    }
+  }
+
+  Future<DoseRow?> _doseRow(String id) =>
+      (db.select(db.doseLog)..where((t) => t.id.equals(id))).getSingleOrNull();
+
+  Future<AttachmentRow?> _attachmentRow(String id) =>
+      (db.select(db.attachments)..where((t) => t.id.equals(id))).getSingleOrNull();
+
+  Future<List<DoseEntry>> _dosesOf(String reminderId) async => [
+        for (final row in await (db.select(db.doseLog)
+              ..where((t) => t.reminderId.equals(reminderId) & t.deleted.equals(false)))
+            .get())
+          doseFromRow(row),
+      ];
+
+  /// Ids de fotos vivas (de [reminderId] o todas), sin leer su contenido.
+  Future<List<String>> _photoIdsOf([String? reminderId]) {
+    var where = db.attachments.deleted.equals(false);
+    if (reminderId != null) where = where & db.attachments.reminderId.equals(reminderId);
+    final q = db.selectOnly(db.attachments)
+      ..addColumns([db.attachments.id])
+      ..where(where)
+      ..orderBy([OrderingTerm.asc(db.attachments.id)]);
+    return q.map((row) => row.read(db.attachments.id)!).get();
+  }
+
+  Future<void> _upsertDose(DoseEntry d) async {
+    final old = await _doseRow(d.id);
+    final oldFields = old == null ? null : doseRowFields(old);
+    final stamps = sealStamps(
+      oldFields: oldFields,
+      oldStamps: old == null ? const {} : fillStamps(oldFields!, decodeStamps(old.fieldStamps), old.updatedAt),
+      newFields: doseFields(d),
+      at: d.updatedAt?.millisecondsSinceEpoch ?? 0,
+    );
+    await db.into(db.doseLog)
+        .insertOnConflictUpdate(doseToCompanion(d, fieldStamps: encodeStamps(stamps)));
+  }
+
+  Future<void> _upsertAttachment(Attachment a) async {
+    final old = await _attachmentRow(a.id);
+    final oldFields = old == null ? null : attachmentRowFields(old);
+    final stamps = sealStamps(
+      oldFields: oldFields,
+      oldStamps: old == null ? const {} : fillStamps(oldFields!, decodeStamps(old.fieldStamps), old.updatedAt),
+      newFields: attachmentFields(a),
+      at: a.updatedAt?.millisecondsSinceEpoch ?? 0,
+    );
+    await db.into(db.attachments)
+        .insertOnConflictUpdate(attachmentToCompanion(a, fieldStamps: encodeStamps(stamps)));
+  }
 
   /// Marca hecho y crea el siguiente si se repite (lo devuelve), salvo que ya
   /// haya uno vivo creado por un "Hecho" anterior de [current]. Dentro de una
@@ -332,11 +552,35 @@ class DriftReminderRepository implements RemiStore, BatchReminderRepository {
   // ---- Sincronización (SyncStore) ----
 
   @override
-  Future<List<SyncRow>> exportAll() async => clampRows([
-        for (final r in await db.select(db.reminders).get()) reminderSyncRow(r),
-        for (final p in await db.select(db.people).get()) personSyncRow(p),
-        for (final p in await db.select(db.payments).get()) paymentSyncRow(p),
-      ], _rules.clock());
+  Future<List<SyncRow>> exportAll() async => _export(photos: true);
+
+  @override
+  Future<List<SyncRow>> rowsWithoutPhotos() async => _export(photos: false);
+
+  Future<List<SyncRow>> _export({required bool photos}) async {
+    final attachments = db.select(db.attachments);
+    if (!photos) attachments.where((t) => t.deleted.equals(true));
+    return clampRows([
+      for (final r in await db.select(db.reminders).get()) reminderSyncRow(r),
+      for (final p in await db.select(db.people).get()) personSyncRow(p),
+      for (final p in await db.select(db.payments).get()) paymentSyncRow(p),
+      for (final d in await db.select(db.doseLog).get()) doseSyncRow(d),
+      for (final a in await attachments.get()) attachmentSyncRow(a),
+    ], _rules.clock());
+  }
+
+  @override
+  Future<List<String>> photoIds() => _photoIdsOf();
+
+  @override
+  Future<List<SyncRow>> photoRows(Iterable<String> ids) async {
+    final rows = <SyncRow>[];
+    for (final id in ids) {
+      final row = await _attachmentRow(id);
+      if (row != null && !row.deleted) rows.add(attachmentSyncRow(row));
+    }
+    return clampRows(rows, _rules.clock());
+  }
 
   @override
   Future<Map<String, int>> versionVector() async => versionVectorOf(await exportAll());
@@ -354,17 +598,26 @@ class DriftReminderRepository implements RemiStore, BatchReminderRepository {
       var applied = 0;
       final debts = <String>{};
       final paymentsChanged = <String>{};
+      // Recordatorios tocados por las tomas y fotos que llegaron.
+      final parents = <String>{};
       for (final row in incoming) {
         final existing = await _syncRow(row.kind, row.id);
         final merged = mergeRows(existing ?? row, row, now: now);
         if (existing != null && merged == existing) continue;
         await _writeSyncRow(merged);
         applied++;
-        if (merged.kind == SyncKind.reminder) debts.add(merged.id);
-        if (merged.kind == SyncKind.payment) {
-          final debt = merged.fields['reminderId'] as String;
-          debts.add(debt);
-          paymentsChanged.add(debt);
+        switch (merged.kind) {
+          case SyncKind.reminder:
+            debts.add(merged.id);
+            parents.add(merged.id);
+          case SyncKind.payment:
+            final debt = merged.fields['reminderId'] as String;
+            debts.add(debt);
+            paymentsChanged.add(debt);
+          case SyncKind.dose || SyncKind.attachment:
+            parents.add(merged.fields['reminderId'] as String);
+          case SyncKind.person:
+            break;
         }
       }
       for (final id in debts) {
@@ -374,6 +627,17 @@ class DriftReminderRepository implements RemiStore, BatchReminderRepository {
         final fixed = _rules.reconcileWithBalance(debt, balanceCents(debt, await _paymentsOf(id)),
             paymentsChanged: paymentsChanged.contains(id));
         if (fixed != null) await _upsert(fixed);
+      }
+      for (final id in parents) {
+        final row = await _row(id);
+        // Sin recordatorio todavía: se guardan igual y esperan.
+        if (row == null) continue;
+        if (row.deleted) {
+          await _removeChildren(id);
+        } else {
+          final fixed = _rules.reconcileDoses(reminderFromRow(row), await _dosesOf(id));
+          if (fixed != null) await _upsert(fixed);
+        }
       }
       return SyncApplyResult(sent: rows.length, applied: applied);
     });
@@ -390,6 +654,12 @@ class DriftReminderRepository implements RemiStore, BatchReminderRepository {
       case SyncKind.payment:
         final p = await (db.select(db.payments)..where((t) => t.id.equals(id))).getSingleOrNull();
         return p == null ? null : paymentSyncRow(p);
+      case SyncKind.dose:
+        final d = await _doseRow(id);
+        return d == null ? null : doseSyncRow(d);
+      case SyncKind.attachment:
+        final a = await _attachmentRow(id);
+        return a == null ? null : attachmentSyncRow(a);
     }
   }
 
@@ -407,6 +677,12 @@ class DriftReminderRepository implements RemiStore, BatchReminderRepository {
       case SyncKind.payment:
         final p = paymentFromFields(row.id, row.fields, updatedAtMs: ms, originDevice: row.originDevice);
         await db.into(db.payments).insertOnConflictUpdate(paymentToCompanion(p, fieldStamps: stamps));
+      case SyncKind.dose:
+        final d = doseFromFields(row.id, row.fields, updatedAtMs: ms, originDevice: row.originDevice);
+        await db.into(db.doseLog).insertOnConflictUpdate(doseToCompanion(d, fieldStamps: stamps));
+      case SyncKind.attachment:
+        final a = attachmentFromFields(row.id, row.fields, updatedAtMs: ms, originDevice: row.originDevice);
+        await db.into(db.attachments).insertOnConflictUpdate(attachmentToCompanion(a, fieldStamps: stamps));
     }
   }
   static List<OrderingTerm Function($PaymentsTable t)> get _paymentOrder => [

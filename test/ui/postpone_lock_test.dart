@@ -81,11 +81,12 @@ void main() {
 
       await tester.tap(find.text('Tomada'));
       await tester.pumpAndSettle();
-      final siguiente = repo.items.singleWhere((r) => r.id.startsWith('vit-sig'));
+      // Fase 5: la medicina no crea otra fila, avanza su toma.
+      final siguiente = repo.items.single;
       expect(siguiente.due, DateTime(2026, 12, 13, 8));
       expect(siguiente.anchorDue, isNull);
       expect(siguiente.allDay, isFalse);
-      expect(find.text('Hecho. El siguiente: dom 13 dic'), findsOneWidget);
+      expect(find.textContaining('Toma anotada. La próxima: dom 13 dic'), findsOneWidget);
     });
 
     testWidgets('"Deshacer" de posponer guarda el original tal cual', (tester) async {

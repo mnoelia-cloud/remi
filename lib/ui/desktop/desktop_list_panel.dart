@@ -8,6 +8,7 @@ import '../../domain/models.dart';
 import '../../theme/tokens.dart';
 import '../art/chains.dart';
 import '../art/glyphs.dart';
+import '../art/scenes.dart';
 import '../views.dart';
 import '../widgets/common.dart';
 import '../widgets/reminder_row.dart';
@@ -124,6 +125,46 @@ class DesktopListPanel extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// El calendario en el panel del medio, en lugar de la lista.
+class DesktopCalendarPanel extends StatelessWidget {
+  const DesktopCalendarPanel({super.key, required this.child, this.coverHeight = 132});
+
+  final Widget child;
+  final double coverHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: kListGradient),
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 32),
+        children: [
+          CoverHeader(scene: RemiScene.roof, height: coverHeight, badgeLeft: _sidePad, fadeTo: RemiColors.listTop),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(_sidePad, 40, _sidePad, 0),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SectionTitle('Calendario'),
+                    const SizedBox(height: 4),
+                    QuoteText(viewQuotes[SmartView.programados]!),
+                    const SizedBox(height: 10),
+                    child,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

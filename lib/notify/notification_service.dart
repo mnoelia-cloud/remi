@@ -3,8 +3,8 @@
 // - `reschedule(activos)` cancela y vuelve a programar con `plannedAlertsFor`:
 //   ids estables, solo toca lo que cambió y con un tope de alarmas.
 // - Texto discreto por defecto (sin títulos ni montos).
-// - Botones "Hecho" y "Posponer 1 h", que llegan por `onAction` aunque Remi
-//   esté bloqueado o cerrado. Quedan guardados hasta que la app los confirma
+// - Botones "Hecho" y "Posponer 1 h" ("Tomada" y "Posponer 10 min" en las
+//   medicinas), que llegan por `onAction` aunque Remi esté bloqueado o cerrado. Quedan guardados hasta que la app los confirma
 //   con `acknowledge`; los que no se confirmaron se vuelven a entregar.
 // - Resumen del día con "Abrir" y "Recordar a las 8:00" (lo usa DesktopShell).
 // - "Revisión del domingo" (domingos 19:00), que se puede apagar.
@@ -20,6 +20,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     show NotificationResponse;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../domain/doses.dart';
 import '../domain/models.dart';
 import 'device_store.dart';
 import 'notification_action.dart';
@@ -110,6 +111,10 @@ class NotificationService {
   static const String portName = 'remi.notify.puerto';
 
   static const Duration snoozeDelay = Duration(hours: 1);
+  static const Duration medicineSnoozeDelay = Duration(minutes: 10);
+
+  /// Día del último aviso de compra ("Revisa tu stock"): como mucho uno.
+  static const String restockKey = 'remi.notify.compra';
 
   final NotificationPlatform _platform;
   final KeyValueStore _store;
@@ -185,6 +190,10 @@ class NotificationService {
   tz.Location _location = tz.UTC;
   Map<int, LedgerEntry> _ledger = {};
   List<Reminder>? _latest;
+
+  /// Hay alguna medicina para comprar, según las últimas tomas recibidas (no
+  /// se guarda el historial).
+  bool _restock = false;
   bool _ready = false;
   Future<void>? _initOnce;
   ReceivePort? _port;
@@ -202,7 +211,7 @@ class NotificationService {
   /// Almacenamiento de los avisos (DesktopShell usa el mismo).
   KeyValueStore get store => _store;
 
-  /// "Hecho", "Posponer 1 h", "Abrir", "nuevo" (botón + del widget) y
+  /// "Hecho"/"Tomada", "Posponer", "Abrir", "nuevo" (botón + del widget) y
   /// "revisión" (aviso del domingo).
   ///
   /// - Escucha cuando la base esté abierta y deja de escuchar al bloquear.
@@ -290,7 +299,16 @@ class NotificationService {
   /// [balances] (opcional, solo para el modo detallado): saldo pendiente de
   /// las deudas, id → centavos. Si está, el aviso muestra el saldo en vez del
   /// monto original.
-  Future<RescheduleResult> reschedule(List<Reminder> active, {Map<String, int>? balances}) {
+  ///
+  /// [doses] (opcional): historial de las medicinas (`watchDoses()`), para el
+  /// aviso de compra. Llamar otra vez cuando cambie. Sin él se mantiene lo
+  /// último que se supo.
+  Future<RescheduleResult> reschedule(
+    List<Reminder> active, {
+    Map<String, int>? balances,
+    List<DoseEntry>? doses,
+  }) {
+    if (doses != null) _restock = active.any((r) => needsRestock(r, doses));
     _latest = List.unmodifiable([
       for (final r in active)
         if (r.isActive) _forScheduling(r, balances?[r.id]),
@@ -439,6 +457,10 @@ class NotificationService {
         anchorAllDay: r.anchorAllDay,
         amountCents: detailed ? (balanceCents ?? r.amountCents) : null,
         currency: r.currency,
+        doseTimes: r.doseTimes,
+        doseUnits: r.doseUnits,
+        stockWarnDays: r.stockWarnDays,
+        lentOn: r.lentOn,
       );
 
   /// Tipo de [reminderId] (para el botón del aviso pospuesto).
@@ -501,9 +523,36 @@ class NotificationService {
         }
       });
 
+      // Pospuestos de una toma que ya se anotó (desde la app): sobran.
+      final series = {
+        for (final r in reminders)
+          if (r.type == ReminderType.medicina) r.id: r.seriesDue,
+      };
+      final staleSnoozes = <int>{
+        for (final MapEntry(key: id, value: e) in _ledger.entries)
+          if (e.snooze &&
+              e.atMs > nowMs &&
+              e.occurrence != null &&
+              (series[e.reminderId]?.isAfter(e.occurrence!) ?? false))
+            id,
+      };
       final snoozed = <String, int>{
-        for (final e in _ledger.values)
-          if (e.snooze && e.atMs > nowMs) e.reminderId: e.atMs,
+        for (final MapEntry(key: id, value: e) in _ledger.entries)
+          if (e.snooze && e.atMs > nowMs && !staleSnoozes.contains(id)) e.reminderId: e.atMs,
+      };
+      // Toma que pospuso cada uno: el aviso de otra toma a esa hora no sobra.
+      final snoozedOccurrences = <String, DateTime>{
+        for (final MapEntry(key: id, value: e) in _ledger.entries)
+          if (e.snooze && e.atMs > nowMs && !staleSnoozes.contains(id))
+            e.reminderId: ?e.occurrence,
+      };
+      // "Tomada" sin confirmar: esa toma ya no se vuelve a programar.
+      final doneDoses = {
+        for (final a in _unacked.values)
+          if (a.kind == NotificationActionKind.hecho &&
+              a.reminderId != null &&
+              a.occurrence != null)
+            doneDoseKey(a.reminderId!, a.occurrence!),
       };
       final desired = planNotices(
         reminders: reminders,
@@ -516,6 +565,8 @@ class NotificationService {
         maxPerFrequent: maxPerFrequent,
         frequentHorizon: frequentHorizon,
         snoozedAtMs: snoozed,
+        snoozedOccurrences: snoozedOccurrences,
+        doneDoses: doneDoses,
       );
       final pending = await _platform.pendingIds();
       final plan = reconcile(
@@ -525,6 +576,7 @@ class NotificationService {
         activeIds: {for (final r in reminders) r.id},
         pendingIds: pending,
         rescheduleAll: rescheduleAll,
+        staleSnoozes: staleSnoozes,
       );
 
       final ledger = Map<int, LedgerEntry>.of(plan.ledger);
@@ -556,6 +608,7 @@ class NotificationService {
       await _store.write(ledgerKey, NoticeLedger.encode(_ledger));
       await _ignoreErrors(() => _refreshSummaryLater(now, nowMs));
       await _syncReviews(force: rescheduleAll);
+      await _ignoreErrors(() => _notifyRestock(now));
       return RescheduleResult(
         scheduled: scheduled,
         cancelled: cancelled,
@@ -567,6 +620,21 @@ class NotificationService {
       debugPrint('Remi avisos: no se pudo reprogramar (${e.runtimeType}).');
       return const RescheduleResult(failed: 1);
     }
+  }
+
+  /// "Revisa tu stock", sin nombres ni cantidades, como mucho una vez por día.
+  Future<void> _notifyRestock(DateTime now) async {
+    if (!_restock) return;
+    final today = wallKey(localDay(now));
+    if (await _store.read(restockKey) == today) return;
+    await _platform.show(const Notice(
+      id: NotificationIds.restock,
+      title: NotificationTexts.restockTitle,
+      body: NotificationTexts.restockBody,
+      payload: NotificationPayloads.open,
+      style: NoticeStyle.info,
+    ));
+    await _store.write(restockKey, today);
   }
 
   Future<void> _discountPendingDone() async {
@@ -740,7 +808,7 @@ class NotificationService {
         // Primero queda guardado: si Remi se cierra ahora, no se pierde.
         if (!await _remember(done)) return;
         await _ignoreErrors(() async {
-          await _cancelCurrent(_platform, _ledger, id, _nowMs());
+          await _cancelCurrent(_platform, _ledger, id, _nowMs(), response.occurrence);
           await _store.write(ledgerKey, NoticeLedger.encode(_ledger));
         });
         await _ignoreErrors(
@@ -757,9 +825,9 @@ class NotificationService {
             _platform,
             _ledger,
             id,
-            toInstant(now, _location).add(snoozeDelay),
+            toInstant(now, _location).add(_delayFor(response)),
             texts,
-            response.occurrence,
+            response,
             _typeOf(id),
           );
           await _store.write(ledgerKey, NoticeLedger.encode(_ledger));
@@ -876,7 +944,8 @@ class NotificationService {
       case ResponseKind.hecho when id != null:
         await _storeAction(store, action(NotificationActionKind.hecho));
         final ledger = NoticeLedger.decode(await store.read(ledgerKey));
-        await _cancelCurrent(platform, ledger, id, nowUtc.millisecondsSinceEpoch);
+        await _cancelCurrent(
+            platform, ledger, id, nowUtc.millisecondsSinceEpoch, response.occurrence);
         await store.write(ledgerKey, NoticeLedger.encode(ledger));
         final cache = SummaryCache(store, texts: texts);
         await _ignoreErrors(
@@ -885,7 +954,7 @@ class NotificationService {
       case ResponseKind.posponer when id != null:
         await _storeAction(store, action(NotificationActionKind.posponer));
         final ledger = NoticeLedger.decode(await store.read(ledgerKey));
-        await _snooze(platform, ledger, id, nowUtc.add(snoozeDelay), texts, response.occurrence,
+        await _snooze(platform, ledger, id, nowUtc.add(_delayFor(response)), texts, response,
             ledgerTypeOf(ledger, id));
         await store.write(ledgerKey, NoticeLedger.encode(ledger));
       case ResponseKind.recordar8:
@@ -916,8 +985,9 @@ class NotificationService {
     Map<int, LedgerEntry> ledger,
     String reminderId,
     int nowMs,
+    DateTime? occurrence,
   ) async {
-    for (final id in currentOccurrenceIds(ledger, reminderId, nowMs)) {
+    for (final id in currentOccurrenceIds(ledger, reminderId, nowMs, occurrence)) {
       try {
         await platform.cancel(id);
         ledger.remove(id);
@@ -933,17 +1003,19 @@ class NotificationService {
     String reminderId,
     tz.TZDateTime at,
     NotificationTexts texts,
-    DateTime? occurrence,
-    ReminderType? type,
+    ParsedResponse response,
+    ReminderType? knownType,
   ) async {
     final id = NotificationIds.snoozeId(reminderId);
-    final text = texts.snoozed();
+    final occurrence = response.occurrence;
+    final type = response.medicine ? ReminderType.medicina : knownType;
+    final text = texts.snoozed(medicine: response.medicine);
     final notice = Notice(
       id: id,
       at: at,
       title: text.title,
       body: text.body,
-      payload: NotificationPayloads.view(reminderId, occurrence),
+      payload: NotificationPayloads.view(reminderId, occurrence, response.medicine),
       style: NoticeStyle.snooze,
       reminderId: reminderId,
       current: true,
@@ -954,6 +1026,9 @@ class NotificationService {
     await platform.schedule(notice);
     ledger[id] = LedgerEntry.of(notice);
   }
+
+  static Duration _delayFor(ParsedResponse response) =>
+      response.medicine ? medicineSnoozeDelay : snoozeDelay;
 
   static Future<void> _scheduleSummaryLater(
     NotificationPlatform platform,

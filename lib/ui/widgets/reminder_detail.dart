@@ -8,7 +8,10 @@ import '../../theme/tokens.dart';
 import '../actions.dart';
 import '../art/glyphs.dart';
 import '../art/scenes.dart';
+import '../documents/document_photos.dart';
 import '../format.dart';
+import '../medicine/dose_actions.dart';
+import '../medicine/medicine_section.dart';
 import '../money/money_actions.dart';
 import '../money/money_widgets.dart';
 import '../remi_controller.dart';
@@ -48,8 +51,14 @@ class ReminderDetailView extends StatelessWidget {
     final personId = r.personId;
     final person = c.personNameFor(personId);
 
+    final med = r.type == ReminderType.medicina && c.hasMedicines;
+    final lent = r.lentOn;
+    // "Posponer 10 min" solo tiene sentido con una toma de hoy (o atrasada).
+    final doseToday = r.due.isBefore(DateTime(now.year, now.month, now.day + 1));
+
     final facts = <(String, String, bool)>[
-      (late ? 'Venció' : 'Vence', dueLine(r, now), late),
+      (med && !done ? 'Próxima toma' : (late ? 'Venció' : 'Vence'), dueLine(r, now), late),
+      if (r.type == ReminderType.prestado && lent != null) ('Prestado el', shortDate(lent, now: now), false),
       if (done) ('Estado', 'Hecho', false),
       if (repeat != null) ('Repite', repeat, false),
       ('Avisos', describeAlerts(r), false),
@@ -70,7 +79,23 @@ class ReminderDetailView extends StatelessWidget {
     final hasPayments = money && c.paymentsFor(r.id).isNotEmpty;
 
     final buttons = <Widget>[
-      if (!done) ...[
+      if (!done && med) ...[
+        // La toma no cierra el detalle: la medicina sigue ahí.
+        FilledButton(
+          onPressed: () => recordDose(c, ScaffoldMessenger.of(context), r, wide: isWideLayout(context)),
+          child: const Text('Tomada'),
+        ),
+        OutlinedButton(
+          onPressed: () => recordDose(c, ScaffoldMessenger.of(context), r, skip: true, wide: isWideLayout(context)),
+          child: const Text('Saltear'),
+        ),
+        if (doseToday)
+          OutlinedButton(
+            onPressed: () => snoozeDose(c, ScaffoldMessenger.of(context), r, wide: isWideLayout(context)),
+            child: const Text('Posponer 10 min'),
+          ),
+        OutlinedButton(onPressed: () => postponeReminder(context, r), child: const Text('Posponer')),
+      ] else if (!done) ...[
         FilledButton(onPressed: () => run(completeReminder), child: Text(primaryActionLabel(r.type))),
         if (money) OutlinedButton(onPressed: () => registerPayment(context, r), child: const Text('Registrar pago')),
         if (money && r.type == ReminderType.meDeben && (amount ?? 0) > 0)
@@ -194,6 +219,9 @@ class ReminderDetailView extends StatelessWidget {
                   );
                 },
               ),
+              // Debajo de los botones, que así quedan siempre a mano.
+              if (med) MedicineSection(key: ValueKey('tomas-${r.id}'), reminder: r),
+              if (c.hasAttachments) DocumentPhotos(key: ValueKey('fotos-${r.id}'), reminder: r),
             ],
           ),
         ),

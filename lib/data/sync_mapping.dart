@@ -2,7 +2,9 @@
 // Los valores de los campos usan la misma codificación que la base (fechas de
 // pared en texto de ancho fijo, enums por nombre, listas separadas por comas).
 import 'dart:convert';
+import 'dart:typed_data';
 
+import '../domain/doses.dart' show normalizeDoseTimes;
 import '../domain/models.dart';
 import '../sync/merge.dart';
 import 'wall_clock.dart';
@@ -37,8 +39,32 @@ Map<String, Object?> reminderFields(Reminder r, {String? spawnedFrom}) {
     'spawnedFrom': spawnedFrom,
     'anchorDue': anchor == null ? null : formatWallClock(anchor),
     'anchorAllDay': anchor != null && r.anchorAllDay,
+    'doseTimes': r.doseTimes.join(','),
+    'doseUnits': r.doseUnits,
+    'stockWarnDays': r.stockWarnDays,
+    'lentOn': r.lentOn == null ? null : formatWallClock(r.lentOn!),
   };
 }
+
+Map<String, Object?> doseFields(DoseEntry d) => {
+      'reminderId': d.reminderId,
+      'at': formatWallClock(d.at),
+      'kind': d.kind.name,
+      'units': d.units,
+      'deleted': d.deleted,
+      'prevDue': d.prevDue == null ? null : formatWallClock(d.prevDue!),
+      'prevAllDay': d.prevAllDay,
+      'prevAnchorDue': d.prevAnchorDue == null ? null : formatWallClock(d.prevAnchorDue!),
+      'prevAnchorAllDay': d.prevAnchorAllDay,
+    };
+
+Map<String, Object?> attachmentFields(Attachment a) => {
+      'reminderId': a.reminderId,
+      'mime': a.mime,
+      'data': base64Encode(a.bytes),
+      'createdAt': a.createdAt.millisecondsSinceEpoch,
+      'deleted': a.deleted,
+    };
 
 Map<String, Object?> personFields(Person p) => {
       'name': p.name,
@@ -94,8 +120,64 @@ Reminder reminderFromFields(
     deleted: r.flag('deleted'),
     anchorDue: anchor == null ? null : parseWallClock(anchor),
     anchorAllDay: anchor != null && r.flag('anchorAllDay'),
+    doseTimes: normalizeDoseTimes(_intList(r.str('doseTimes', ''))),
+    doseUnits: r.intOr('doseUnits', 1),
+    stockWarnDays: r.intOr('stockWarnDays', 5),
+    lentOn: _date(r.strN('lentOn')),
   );
 }
+
+DoseEntry doseFromFields(
+  String id,
+  Map<String, Object?> f, {
+  required int updatedAtMs,
+  required String originDevice,
+}) {
+  final r = _Reader(f);
+  return DoseEntry(
+    id: id,
+    reminderId: r.req<String>('reminderId'),
+    at: parseWallClock(r.req<String>('at')),
+    // Un tipo desconocido no debe gastar stock.
+    kind: _byName(DoseKind.values, r.str('kind', 'salteada'), DoseKind.salteada),
+    units: r.intOr('units', 0),
+    updatedAt: utcMillis(updatedAtMs),
+    originDevice: originDevice,
+    deleted: r.flag('deleted'),
+    prevDue: _date(r.strN('prevDue')),
+    prevAllDay: r.flag('prevAllDay'),
+    prevAnchorDue: _date(r.strN('prevAnchorDue')),
+    prevAnchorAllDay: r.flag('prevAnchorAllDay'),
+  );
+}
+
+/// Rechaza (con [FormatException]) una foto que no sea base64, pase de
+/// [kMaxPhotoBytes] o esté viva sin contenido.
+Attachment attachmentFromFields(
+  String id,
+  Map<String, Object?> f, {
+  required int updatedAtMs,
+  required String originDevice,
+}) {
+  final r = _Reader(f);
+  final deleted = r.flag('deleted');
+  final data = r.str('data', '');
+  if (data.length > kMaxPhotoBase64Length) throw _bad;
+  final Uint8List bytes = base64Decode(data);
+  if (bytes.length > kMaxPhotoBytes || (!deleted && bytes.isEmpty)) throw _bad;
+  return Attachment(
+    id: id,
+    reminderId: r.req<String>('reminderId'),
+    mime: r.str('mime', ''),
+    bytes: bytes,
+    createdAt: utcMillis(r.intOr('createdAt', 0)),
+    updatedAt: utcMillis(updatedAtMs),
+    originDevice: originDevice,
+    deleted: deleted,
+  );
+}
+
+DateTime? _date(String? s) => s == null ? null : parseWallClock(s);
 
 Person personFromFields(
   String id,
@@ -154,12 +236,19 @@ SyncRow canonicalRow(SyncRow row) {
     case SyncKind.payment:
       fields = paymentFields(
           paymentFromFields(row.id, row.fields, updatedAtMs: ms, originDevice: row.originDevice));
+    case SyncKind.dose:
+      fields = doseFields(
+          doseFromFields(row.id, row.fields, updatedAtMs: ms, originDevice: row.originDevice));
+    case SyncKind.attachment:
+      fields = attachmentFields(
+          attachmentFromFields(row.id, row.fields, updatedAtMs: ms, originDevice: row.originDevice));
   }
   return SyncRow(
     kind: row.kind,
     id: row.id,
     fields: fields,
-    stamps: {for (final f in fields.keys) f: row.stamps[f] ?? 0},
+    // Un campo que la fila no traía (versión anterior) nunca gana: sello 0.
+    stamps: {for (final f in fields.keys) f: row.fields.containsKey(f) ? row.stamps[f] ?? 0 : 0},
     originDevice: row.originDevice,
   );
 }

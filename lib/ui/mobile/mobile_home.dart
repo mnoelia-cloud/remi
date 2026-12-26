@@ -1,5 +1,4 @@
 // Celular (ancho < 1000): pestañas Hoy · Calendario · (+) · Dinero · Ajustes.
-// Calendario (fase 5) solo muestra un aviso por ahora.
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/models.dart';
@@ -9,6 +8,7 @@ import '../actions.dart';
 import '../art/chains.dart';
 import '../art/glyphs.dart';
 import '../art/scenes.dart';
+import '../calendar/calendar_view.dart';
 import '../extras/today_extras.dart';
 import '../format.dart';
 import '../money/money_tab.dart';
@@ -57,12 +57,7 @@ class _MobileHomeState extends State<MobileHome> {
     handleHomeRequest(context, c, onOpen: openReminderPage);
     final body = switch (_tab) {
       0 => const TodayTab(),
-      1 => const ComingSoonTab(
-        title: 'Calendario',
-        scene: RemiScene.roof,
-        quote: Quote('Ninguna gran cosa se hace de repente.', 'Epicteto'),
-        message: 'El mes con un punto por cada tipo de recordatorio. Llega en la fase 5.',
-      ),
+      1 => const CalendarTab(),
       2 => const MoneyTab(),
       _ => const SettingsTab(),
     };
@@ -351,50 +346,48 @@ class ReminderDetailPage extends StatelessWidget {
   }
 }
 
-/// Pestaña que todavía no existe: portada, título y en qué fase llega.
-class ComingSoonTab extends StatelessWidget {
-  const ComingSoonTab({
-    super.key,
-    required this.title,
-    required this.scene,
-    required this.quote,
-    required this.message,
-  });
-
-  final String title;
-  final RemiScene scene;
-  final Quote quote;
-  final String message;
+/// Pestaña Calendario: portada, título y el mes.
+class CalendarTab extends StatelessWidget {
+  const CalendarTab({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final c = RemiScope.of(context);
     final t = Theme.of(context).textTheme;
+    if (!c.loaded) return const Center(child: CircularProgressIndicator());
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        CoverHeader(scene: scene, height: 150, badgeLeft: 16),
+        const CoverHeader(scene: RemiScene.roof, height: 150, badgeLeft: 16),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 40, 16, 0),
+          // Poco margen a los lados: cada día necesita ancho para tocarlo.
+          padding: const EdgeInsets.fromLTRB(6, 40, 6, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SectionTitle(title, style: t.headlineLarge!.copyWith(fontSize: 34)),
-              const SizedBox(height: 4),
-              QuoteText(quote),
-              const SizedBox(height: 18),
-              InfoCard(
-                child: Row(
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 2),
-                      child: RemiIcon(RemiGlyph.clock, size: 18, color: RemiColors.muted),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(message, style: t.bodyLarge)),
+                    SectionTitle('Calendario', style: t.headlineLarge!.copyWith(fontSize: 34)),
+                    const SizedBox(height: 4),
+                    QuoteText(viewQuotes[SmartView.programados]!),
                   ],
                 ),
               ),
+              const SizedBox(height: 10),
+              if (c.failed)
+                const EmptyNote('No se pudieron leer los recordatorios.')
+              else
+                CalendarMonth(
+                  onOpen: (r) => openReminderPage(context, r),
+                  onToggleDone: (r) {
+                    final m = ScaffoldMessenger.of(context);
+                    r.status == ReminderStatus.hecho ? reopenReminder(c, m, r) : completeReminder(c, m, r);
+                  },
+                  onNewOn: (day) => openEditor(context, initialDay: day),
+                ),
               const SizedBox(height: 26),
               const ChainOrnament(),
             ],
@@ -492,8 +485,6 @@ class SettingsTab extends StatelessWidget {
               ],
               const SyncSection(),
               const BackupSection(),
-              const GroupHeader('Próximamente'),
-              row('Calendario', 'Fase 5'),
               const SizedBox(height: 26),
               const ChainOrnament(),
             ],

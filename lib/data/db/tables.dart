@@ -72,6 +72,67 @@ class Reminders extends Table {
   /// Lo escribe el repositorio al guardar; sirve para fusionar campo por campo.
   TextColumn get fieldStamps => text().withDefault(const Constant('{}'))();
 
+  // Fase 5 (esquema 5)
+  /// Horarios de las tomas, minutos desde las 00:00 separados por comas.
+  TextColumn get doseTimes => text().withDefault(const Constant(''))();
+  IntColumn get doseUnits => integer().withDefault(const Constant(1))();
+  IntColumn get stockWarnDays => integer().withDefault(const Constant(5))();
+
+  /// Prestados: día del préstamo (hora local de pared), o null.
+  TextColumn get lentOn => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// (Esquema 5) Historial de tomas y movimientos de stock: `DoseEntry`.
+@DataClassName('DoseRow')
+@TableIndex(name: 'dose_log_reminder', columns: {#reminderId})
+class DoseLog extends Table {
+  TextColumn get id => text()();
+
+  /// Sin clave foránea: al sincronizar puede llegar antes que la medicina.
+  TextColumn get reminderId => text()();
+
+  /// Hora programada de la toma (o cuándo se cargó el stock), hora de pared.
+  TextColumn get at => text()();
+
+  /// Nombre de `DoseKind`.
+  TextColumn get kind => text()();
+  IntColumn get units => integer().withDefault(const Constant(0))();
+  IntColumn get updatedAt => integer()();
+  TextColumn get originDevice => text().withDefault(const Constant(''))();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+
+  // Estado anterior del recordatorio, para "Deshacer".
+  TextColumn get prevDue => text().nullable()();
+  BoolColumn get prevAllDay => boolean().withDefault(const Constant(false))();
+  TextColumn get prevAnchorDue => text().nullable()();
+  BoolColumn get prevAnchorAllDay => boolean().withDefault(const Constant(false))();
+  TextColumn get fieldStamps => text().withDefault(const Constant('{}'))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// (Esquema 5) Fotos de documentos, dentro de la base cifrada: `Attachment`.
+@DataClassName('AttachmentRow')
+@TableIndex(name: 'attachments_reminder', columns: {#reminderId})
+class Attachments extends Table {
+  TextColumn get id => text()();
+  TextColumn get reminderId => text()();
+  TextColumn get mime => text().withDefault(const Constant(''))();
+
+  /// Contenido de la imagen; vacío en una lápida.
+  BlobColumn get data => blob()();
+
+  /// Milisegundos UTC.
+  IntColumn get createdAt => integer()();
+  IntColumn get updatedAt => integer()();
+  TextColumn get originDevice => text().withDefault(const Constant(''))();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  TextColumn get fieldStamps => text().withDefault(const Constant('{}'))();
+
   @override
   Set<Column> get primaryKey => {id};
 }

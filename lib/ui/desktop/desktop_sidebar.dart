@@ -22,7 +22,15 @@ class DesktopSidebar extends StatelessWidget {
     this.onPeople,
     this.onSync,
     this.onReview,
+    this.onCalendar,
+    this.calendarSelected = false,
   });
+
+  /// Abre el calendario. Null = sin el botón.
+  final VoidCallback? onCalendar;
+
+  /// Se está viendo el calendario: ninguna tarjeta ni lista queda marcada.
+  final bool calendarSelected;
 
   /// Abre la Revisión. Null = sin el botón.
   final VoidCallback? onReview;
@@ -53,7 +61,7 @@ class DesktopSidebar extends StatelessWidget {
       final count = tileCount(v, c.all, now, payments: c.payments, fmt: c.moneyLabel);
       // Con el ojito cerrado tampoco se dice si hay dólares.
       final extra = c.hideAmounts ? null : tileExtra(v, c.all, now, payments: c.payments);
-      final selected = view.smart == v;
+      final selected = !calendarSelected && view.smart == v;
       void tap() => onView(HomeView.smart(v));
       return compact
           ? _CompactTile(view: v, count: count, extra: extra, selected: selected, onTap: tap)
@@ -61,9 +69,16 @@ class DesktopSidebar extends StatelessWidget {
     }
 
     final top = <Widget>[
-      if (compact)
-        for (final v in smart) Padding(padding: const EdgeInsets.only(bottom: 6), child: tile(v))
-      else ...[
+      if (compact) ...[
+        for (final v in smart) Padding(padding: const EdgeInsets.only(bottom: 6), child: tile(v)),
+        if (onCalendar != null)
+          _PeopleButton(
+            onTap: onCalendar!,
+            label: 'Calendario',
+            glyph: RemiGlyph.calendar,
+            selected: calendarSelected,
+          ),
+      ] else ...[
         for (var i = 0; i < smart.length; i += 2)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -78,14 +93,28 @@ class DesktopSidebar extends StatelessWidget {
               ),
             ),
           ),
+        // El calendario ocupa el lugar de la segunda imagen: así la barra no
+        // crece y el estado de seguridad sigue a la vista.
         if (pictureHeight > 0) ...[
           const SizedBox(height: 2),
           Row(
             children: [
               Expanded(child: _SmallPicture(RemiScene.wall, height: pictureHeight)),
               const SizedBox(width: 8),
-              Expanded(child: _SmallPicture(RemiScene.alley, height: pictureHeight)),
+              Expanded(
+                child: onCalendar == null
+                    ? _SmallPicture(RemiScene.alley, height: pictureHeight)
+                    : _CalendarPicture(height: pictureHeight, selected: calendarSelected, onTap: onCalendar!),
+              ),
             ],
+          ),
+          const SizedBox(height: 8),
+        ] else if (onCalendar != null) ...[
+          _PeopleButton(
+            onTap: onCalendar!,
+            label: 'Calendario',
+            glyph: RemiGlyph.calendar,
+            selected: calendarSelected,
           ),
           const SizedBox(height: 8),
         ],
@@ -101,7 +130,7 @@ class DesktopSidebar extends StatelessWidget {
         ),
       ),
       for (final l in listsFor(c.all))
-        _ListButton(info: l, selected: view.list == l.name, onTap: () => onView(HomeView.list(l.name))),
+        _ListButton(info: l, selected: !calendarSelected && view.list == l.name,onTap: () => onView(HomeView.list(l.name))),
       if (onPeople != null) ...[
         const SizedBox(height: 6),
         _PeopleButton(onTap: onPeople!),
@@ -300,7 +329,14 @@ class _CountText extends StatelessWidget {
 
 /// Botón de la barra lateral ("Personas", "Sincronización y respaldo").
 class _PeopleButton extends StatelessWidget {
-  const _PeopleButton({required this.onTap, this.label = 'Personas', this.glyph = RemiGlyph.person});
+  const _PeopleButton({
+    required this.onTap,
+    this.label = 'Personas',
+    this.glyph = RemiGlyph.person,
+    this.selected = false,
+  });
+
+  final bool selected;
 
   final VoidCallback onTap;
   final String label;
@@ -312,11 +348,12 @@ class _PeopleButton extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
+      selected: selected,
       label: label,
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
-        color: Colors.transparent,
+        color: selected ? RemiColors.panel2 : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -357,6 +394,64 @@ class _SmallPicture extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: SceneArt(scene),
+    );
+  }
+}
+
+/// Entrada al calendario sobre una escena, del tamaño de las imágenes.
+class _CalendarPicture extends StatelessWidget {
+  const _CalendarPicture({required this.height, required this.selected, required this.onTap});
+
+  final double height;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      label: 'Calendario',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Container(
+        height: height,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(8)),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: selected ? RemiColors.red : RemiColors.line, width: selected ? 2 : 1),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const SceneArt(RemiScene.alley),
+            Material(
+              color: RemiColors.bg.withValues(alpha: 0.55),
+              child: InkWell(
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const RemiIcon(RemiGlyph.calendar, size: 18, color: RemiColors.bone),
+                          const SizedBox(width: 6),
+                          Text('Calendario', style: Theme.of(context).textTheme.labelLarge),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

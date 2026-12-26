@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../domain/doses.dart';
 import '../domain/models.dart';
 import '../domain/money.dart';
 import '../domain/repository.dart';
@@ -17,6 +18,8 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
     Iterable<Reminder> initial = const [],
     Iterable<Person> people = const [],
     Iterable<Payment> payments = const [],
+    Iterable<DoseEntry> doses = const [],
+    Iterable<Attachment> attachments = const [],
     DateTime Function()? clock,
     String Function()? localTimeZone,
   }) : _rules = RepositoryRules(deviceId: deviceId, clock: clock, localTimeZone: localTimeZone) {
@@ -29,6 +32,12 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
     for (final p in payments) {
       _putPayment(p);
     }
+    for (final d in doses) {
+      _putDose(d);
+    }
+    for (final a in attachments) {
+      _putAttachment(a);
+    }
   }
 
   final RepositoryRules _rules;
@@ -36,6 +45,11 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
   final Map<String, Person> _people = {};
   final Map<String, Payment> _payments = {};
   final Map<String, String> _settings = {};
+  final Map<String, DoseEntry> _doses = {};
+  final Map<String, Attachment> _attachments = {};
+
+  /// Como en la base: tomas y fotos borradas con su recordatorio, para "Deshacer".
+  final Map<String, ({List<DoseEntry> doses, List<Attachment> photos})> _removed = {};
 
   /// Sello de cada campo por fila (clave: 	ipo:id), como ield_stamps en la base.
   final Map<String, Map<String, int>> _stamps = {};
@@ -79,6 +93,8 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
     final payments = Map.of(_payments);
     final stamps = Map.of(_stamps);
     final spawned = Map.of(_spawnedFrom);
+    final doses = Map.of(_doses);
+    final attachments = Map.of(_attachments);
     try {
       final saved = [for (final r in reminders) _save(r)];
       if (saved.isNotEmpty) _notify();
@@ -88,6 +104,8 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
       _restore(_payments, payments);
       _restore(_stamps, stamps);
       _restore(_spawnedFrom, spawned);
+      _restore(_doses, doses);
+      _restore(_attachments, attachments);
       rethrow;
     }
   }
@@ -98,7 +116,9 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
 
   Reminder _save(Reminder reminder) {
     final r = _rules.prepareForSave(reminder);
+    final undeleted = !r.deleted && (_items[r.id]?.deleted ?? false);
     _putReminder(r);
+    if (undeleted) _revive(r.id);
     if (r.deleted || !_rules.paymentCompletes(r, balanceCents(r, _paymentsOf(r.id)))) return r;
     _complete(r);
     return _items[r.id]!;
@@ -110,6 +130,8 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
     final r = _items[id];
     if (r == null || r.deleted) return;
     _putReminder(_rules.tombstone(r));
+    final removed = _removeChildren(id);
+    if (removed.doses.isNotEmpty || removed.photos.isNotEmpty) _removed[id] = removed;
     _notify();
   }
 
@@ -118,6 +140,11 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
     _checkOpen();
     final r = _items[id];
     if (r == null || !r.isActive) return null;
+    if (r.type == ReminderType.medicina) {
+      _recordDose(r, DoseKind.tomada);
+      _notify();
+      return null;
+    }
     final left = _rules.settlementCents(r, _paymentsOf(id));
     if (left > 0) {
       final p = _rules.settlement(r, left);
@@ -133,6 +160,14 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
     _checkOpen();
     final r = _items[id];
     if (r == null || r.deleted) return;
+    if (r.type == ReminderType.medicina && createdNextId == null) {
+      final dose = _rules.lastDose(_dosesOf(id));
+      if (dose != null) {
+        _undoDose(dose);
+        _notify();
+        return;
+      }
+    }
     final wasDone = r.status == ReminderStatus.hecho;
     if (wasDone) {
       _putReminder(_rules.reopen(r));
@@ -236,6 +271,89 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
   Future<List<Payment>> allPaymentsIncludingDeleted() async =>
       List.unmodifiable(_payments.values.toList()..sort(comparePayments));
 
+  // ---- Medicinas ----
+
+  @override
+  Stream<List<DoseEntry>> watchDoses({String? reminderId}) => _watch(() => List.unmodifiable(
+        _doses.values
+            .where((d) => !d.deleted && (reminderId == null || d.reminderId == reminderId))
+            .toList()
+          ..sort(compareDoses),
+      ));
+
+  @override
+  Future<DoseEntry?> takeDose(String reminderId, {DateTime? at}) async =>
+      _doseAction(reminderId, DoseKind.tomada, at);
+
+  @override
+  Future<DoseEntry?> skipDose(String reminderId, {DateTime? at}) async =>
+      _doseAction(reminderId, DoseKind.salteada, at);
+
+  @override
+  Future<void> undoDose(String doseId) async {
+    _checkOpen();
+    final d = _doses[doseId];
+    if (d == null || d.deleted) return;
+    _undoDose(d);
+    _notify();
+  }
+
+  @override
+  Future<DoseEntry> addStock(String reminderId, int units) async {
+    if (units <= 0) throw ArgumentError('La carga debe ser mayor que cero.');
+    _checkOpen();
+    final entry = _rules.stockEntry(_medicine(reminderId), DoseKind.carga, units);
+    _putDose(entry);
+    _notify();
+    return entry;
+  }
+
+  @override
+  Future<DoseEntry> setStock(String reminderId, int units) async {
+    if (units < 0) throw ArgumentError('El stock no puede ser negativo.');
+    _checkOpen();
+    final r = _medicine(reminderId);
+    final current = stockRemaining(reminderId, _dosesOf(reminderId)) ?? 0;
+    final entry = _rules.stockEntry(r, DoseKind.ajuste, units - current);
+    _putDose(entry);
+    _notify();
+    return entry;
+  }
+
+  // ---- Fotos ----
+
+  @override
+  Stream<List<Attachment>> watchAttachments({String? reminderId}) => _watch(() => List.unmodifiable(
+        _attachments.values
+            .where((a) => !a.deleted && (reminderId == null || a.reminderId == reminderId))
+            .toList()
+          ..sort(compareAttachments),
+      ));
+
+  @override
+  Future<Attachment> addAttachment({
+    required String reminderId,
+    required List<int> bytes,
+    String mime = 'image/jpeg',
+  }) async {
+    _checkOpen();
+    final r = _items[reminderId];
+    if (r == null || r.deleted) throw ArgumentError('El recordatorio de la foto no existe.');
+    final photo = _rules.prepareAttachment(reminderId, bytes, mime, _photosOf(reminderId).length);
+    _putAttachment(photo);
+    _notify();
+    return photo;
+  }
+
+  @override
+  Future<void> deleteAttachment(String id) async {
+    _checkOpen();
+    final a = _attachments[id];
+    if (a == null || a.deleted) return;
+    _putAttachment(_rules.tombstoneAttachment(a));
+    _notify();
+  }
+
   // ---- Preferencias de este dispositivo ----
 
   @override
@@ -255,10 +373,28 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
   // ---- Sincronización (SyncStore) ----
 
   @override
-  Future<List<SyncRow>> exportAll() async => List.unmodifiable(clampRows([
+  Future<List<SyncRow>> exportAll() async => _export(photos: true);
+
+  @override
+  Future<List<SyncRow>> rowsWithoutPhotos() async => _export(photos: false);
+
+  List<SyncRow> _export({required bool photos}) => List.unmodifiable(clampRows([
         for (final r in _items.values) _reminderRow(r),
         for (final p in _people.values) _personRow(p),
         for (final p in _payments.values) _paymentRow(p),
+        for (final d in _doses.values) _doseRow(d),
+        for (final a in _attachments.values)
+          if (photos || a.deleted) _attachmentRow(a),
+      ], _rules.clock()));
+
+  @override
+  Future<List<String>> photoIds() async => List.unmodifiable(
+      [for (final a in _attachments.values) if (!a.deleted) a.id]..sort());
+
+  @override
+  Future<List<SyncRow>> photoRows(Iterable<String> ids) async => List.unmodifiable(clampRows([
+        for (final id in ids)
+          if (_attachments[id] case final a? when !a.deleted) _attachmentRow(a),
       ], _rules.clock()));
 
   @override
@@ -277,17 +413,25 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
     var applied = 0;
     final debts = <String>{};
     final paymentsChanged = <String>{};
+    final parents = <String>{};
     for (final row in incoming) {
       final existing = _syncRow(row.kind, row.id);
       final merged = mergeRows(existing ?? row, row, now: now);
       if (existing != null && merged == existing) continue;
       _writeSyncRow(merged);
       applied++;
-      if (merged.kind == SyncKind.reminder) debts.add(merged.id);
-      if (merged.kind == SyncKind.payment) {
-        final debt = merged.fields['reminderId'] as String;
-        debts.add(debt);
-        paymentsChanged.add(debt);
+      switch (merged.kind) {
+        case SyncKind.reminder:
+          debts.add(merged.id);
+          parents.add(merged.id);
+        case SyncKind.payment:
+          final debt = merged.fields['reminderId'] as String;
+          debts.add(debt);
+          paymentsChanged.add(debt);
+        case SyncKind.dose || SyncKind.attachment:
+          parents.add(merged.fields['reminderId'] as String);
+        case SyncKind.person:
+          break;
       }
     }
     for (final id in debts) {
@@ -297,6 +441,16 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
           paymentsChanged: paymentsChanged.contains(id));
       if (fixed != null) _putReminder(fixed);
     }
+    for (final id in parents) {
+      final r = _items[id];
+      if (r == null) continue;
+      if (r.deleted) {
+        _removeChildren(id);
+      } else {
+        final fixed = _rules.reconcileDoses(r, _dosesOf(id));
+        if (fixed != null) _putReminder(fixed);
+      }
+    }
     if (applied > 0) _notify();
     return SyncApplyResult(sent: rows.length, applied: applied);
   }
@@ -305,7 +459,32 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
         SyncKind.reminder => _items[id] == null ? null : _reminderRow(_items[id]!),
         SyncKind.person => _people[id] == null ? null : _personRow(_people[id]!),
         SyncKind.payment => _payments[id] == null ? null : _paymentRow(_payments[id]!),
+        SyncKind.dose => _doses[id] == null ? null : _doseRow(_doses[id]!),
+        SyncKind.attachment => _attachments[id] == null ? null : _attachmentRow(_attachments[id]!),
       };
+
+  SyncRow _doseRow(DoseEntry d) {
+    final f = doseFields(d);
+    return SyncRow(
+      kind: SyncKind.dose,
+      id: d.id,
+      fields: f,
+      stamps: fillStamps(f, _stamps['dose:${d.id}'] ?? const {}, d.updatedAt?.millisecondsSinceEpoch ?? 0),
+      originDevice: d.originDevice,
+    );
+  }
+
+  SyncRow _attachmentRow(Attachment a) {
+    final f = attachmentFields(a);
+    return SyncRow(
+      kind: SyncKind.attachment,
+      id: a.id,
+      fields: f,
+      stamps: fillStamps(
+          f, _stamps['attachment:${a.id}'] ?? const {}, a.updatedAt?.millisecondsSinceEpoch ?? 0),
+      originDevice: a.originDevice,
+    );
+  }
 
   SyncRow _reminderRow(Reminder r) {
     final f = reminderFields(r, spawnedFrom: _spawnedFrom[r.id]);
@@ -357,6 +536,11 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
         _people[row.id] = personFromFields(row.id, row.fields, updatedAtMs: ms, originDevice: row.originDevice);
       case SyncKind.payment:
         _payments[row.id] = paymentFromFields(row.id, row.fields, updatedAtMs: ms, originDevice: row.originDevice);
+      case SyncKind.dose:
+        _doses[row.id] = doseFromFields(row.id, row.fields, updatedAtMs: ms, originDevice: row.originDevice);
+      case SyncKind.attachment:
+        _attachments[row.id] =
+            attachmentFromFields(row.id, row.fields, updatedAtMs: ms, originDevice: row.originDevice);
     }
   }
 
@@ -404,6 +588,95 @@ class InMemoryReminderRepository implements RemiStore, BatchReminderRepository {
     );
     _payments[p.id] = p;
   }
+  void _putDose(DoseEntry d) {
+    final old = _doses[d.id];
+    final oldFields = old == null ? null : doseFields(old);
+    _stamps['dose:${d.id}'] = sealStamps(
+      oldFields: oldFields,
+      oldStamps: old == null
+          ? const {}
+          : fillStamps(oldFields!, _stamps['dose:${d.id}'] ?? const {}, old.updatedAt?.millisecondsSinceEpoch ?? 0),
+      newFields: doseFields(d),
+      at: d.updatedAt?.millisecondsSinceEpoch ?? 0,
+    );
+    _doses[d.id] = d;
+  }
+
+  void _putAttachment(Attachment a) {
+    final old = _attachments[a.id];
+    final oldFields = old == null ? null : attachmentFields(old);
+    _stamps['attachment:${a.id}'] = sealStamps(
+      oldFields: oldFields,
+      oldStamps: old == null
+          ? const {}
+          : fillStamps(oldFields!, _stamps['attachment:${a.id}'] ?? const {},
+              old.updatedAt?.millisecondsSinceEpoch ?? 0),
+      newFields: attachmentFields(a),
+      at: a.updatedAt?.millisecondsSinceEpoch ?? 0,
+    );
+    _attachments[a.id] = a;
+  }
+
+  List<DoseEntry> _dosesOf(String reminderId) =>
+      [for (final d in _doses.values) if (d.reminderId == reminderId && !d.deleted) d];
+
+  List<Attachment> _photosOf(String reminderId) =>
+      [for (final a in _attachments.values) if (a.reminderId == reminderId && !a.deleted) a];
+
+  Reminder _medicine(String id) {
+    final r = _items[id];
+    if (r == null || r.deleted || r.type != ReminderType.medicina) {
+      throw ArgumentError('La medicina no existe.');
+    }
+    return r;
+  }
+
+  DoseEntry? _doseAction(String reminderId, DoseKind kind, DateTime? at) {
+    _checkOpen();
+    final r = _items[reminderId];
+    if (r == null || r.deleted) return null;
+    final entry = _recordDose(r, kind, at: at);
+    _notify();
+    return entry;
+  }
+
+  DoseEntry? _recordDose(Reminder r, DoseKind kind, {DateTime? at}) {
+    final result = _rules.recordDose(r, kind, _dosesOf(r.id), at: at);
+    if (result.entry != null) _putDose(result.entry!);
+    if (result.reminder != null) _putReminder(result.reminder!);
+    return result.entry;
+  }
+
+  void _undoDose(DoseEntry dose) {
+    final r = _items[dose.reminderId];
+    final restored = r == null ? null : _rules.restoreBeforeDose(r, dose);
+    _putDose(_rules.tombstoneDose(dose));
+    if (restored != null) _putReminder(restored);
+  }
+
+  ({List<DoseEntry> doses, List<Attachment> photos}) _removeChildren(String reminderId) {
+    final doses = _dosesOf(reminderId);
+    for (final d in doses) {
+      _putDose(_rules.tombstoneDose(d));
+    }
+    final photos = _photosOf(reminderId);
+    for (final a in photos) {
+      _putAttachment(_rules.tombstoneAttachment(a));
+    }
+    return (doses: doses, photos: photos);
+  }
+
+  void _revive(String reminderId) {
+    final removed = _removed[reminderId];
+    if (removed == null) return;
+    for (final d in removed.doses) {
+      if (_doses[d.id]?.deleted ?? false) _putDose(_rules.reviveDose(d));
+    }
+    for (final a in removed.photos) {
+      if (_attachments[a.id]?.deleted ?? false) _putAttachment(_rules.reviveAttachment(a));
+    }
+  }
+
   /// Marca hecho y crea el siguiente si se repite (lo devuelve), salvo que ya
   /// haya uno vivo creado por un "Hecho" anterior de [r].
   Reminder? _complete(Reminder r) {

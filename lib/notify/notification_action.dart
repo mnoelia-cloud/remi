@@ -13,13 +13,15 @@ enum NotificationActionKind {
 
   /// Botón "Hecho": hay que marcar el recordatorio como hecho
   /// (`ReminderRepository.complete`) si sigue activo y su vencimiento no es
-  /// posterior a [NotificationAction.occurrence]. Después, confirmarla con
+  /// posterior a [NotificationAction.occurrence]. En una medicina ("Tomada")
+  /// es `MedicineRepository.takeDose(id, at: occurrence)`, que no anota dos
+  /// veces la misma toma. Después, confirmarla con
   /// `NotificationService.acknowledge`.
   hecho,
 
-  /// Botón "Posponer 1 h": el servicio ya programó el aviso de nuevo dentro de
-  /// una hora. Es informativo: no hace falta mover el vencimiento. También se
-  /// confirma con `NotificationService.acknowledge`.
+  /// Botón "Posponer 1 h" ("Posponer 10 min" en medicinas): el servicio ya
+  /// programó el aviso de nuevo. Es informativo: no hace falta mover el
+  /// vencimiento. También se confirma con `NotificationService.acknowledge`.
   posponer,
 
   /// Tocó (+) en el widget: abrir "anotar". Se entrega una sola vez (tras
@@ -127,20 +129,27 @@ class NotificationAction {
 enum ResponseKind { ver, hecho, posponer, resumen, abrir, recordar8, revision }
 
 class ParsedResponse {
-  const ParsedResponse(this.kind, [this.reminderId, this.occurrence]);
+  const ParsedResponse(this.kind, [this.reminderId, this.occurrence, this.medicine = false]);
 
   final ResponseKind kind;
   final String? reminderId;
 
   /// Vencimiento de la repetición por la que avisó la notificación (ver
-  /// [NotificationAction.occurrence]), si el payload lo trae.
+  /// [NotificationAction.occurrence]), si el payload lo trae. En una medicina
+  /// es la hora de la toma.
   final DateTime? occurrence;
+
+  /// El aviso es de una medicina (decide cuánto se pospone, también con Remi
+  /// bloqueado).
+  final bool medicine;
 
   /// Para enviarla entre isolates (Android: del isolate de fondo al principal).
   String encode() => jsonEncode([
         kind.name,
         reminderId,
-        if (occurrence case final o?) encodeWall(o),
+        if (occurrence != null || medicine)
+          occurrence == null ? null : encodeWall(occurrence!),
+        if (medicine) 'm',
       ]);
 
   static ParsedResponse? decode(Object? message) {
@@ -153,7 +162,7 @@ class ParsedResponse {
       final id = list.length > 1 && list[1] is String ? list[1] as String : null;
       final occurrence =
           list.length > 2 && list[2] is String ? decodeWall(list[2] as String) : null;
-      return ParsedResponse(kind, id, occurrence);
+      return ParsedResponse(kind, id, occurrence, list.length > 3 && list[3] == 'm');
     } on FormatException {
       return null;
     }
@@ -164,19 +173,20 @@ class ParsedResponse {
       other is ParsedResponse &&
       other.kind == kind &&
       other.reminderId == reminderId &&
-      other.occurrence == occurrence;
+      other.occurrence == occurrence &&
+      other.medicine == medicine;
 
   @override
-  int get hashCode => Object.hash(kind, reminderId, occurrence);
+  int get hashCode => Object.hash(kind, reminderId, occurrence, medicine);
 
   @override
   String toString() => 'ParsedResponse(${kind.name}, $reminderId)';
 }
 
 /// Textos de payload y de los argumentos de los botones. Solo llevan el id
-/// del recordatorio (aleatorio, sin datos personales) y, si se sabe, el
+/// del recordatorio (aleatorio, sin datos personales), si se sabe el
 /// vencimiento de la repetición (`remi:hecho:<id>:<vencimiento>`, ver
-/// [encodeWall]).
+/// [encodeWall]) y, en una medicina, una `:m` al final.
 abstract final class NotificationPayloads {
   static const String prefix = 'remi:';
   static const String summary = 'remi:resumen';
@@ -184,16 +194,18 @@ abstract final class NotificationPayloads {
   static const String remindAt8 = 'remi:recordar8';
   static const String review = 'remi:revision';
 
-  static String view(String reminderId, [DateTime? occurrence]) =>
-      'remi:ver:${_ref(reminderId, occurrence)}';
-  static String done(String reminderId, [DateTime? occurrence]) =>
-      'remi:hecho:${_ref(reminderId, occurrence)}';
-  static String snooze(String reminderId, [DateTime? occurrence]) =>
-      'remi:posponer:${_ref(reminderId, occurrence)}';
+  static String view(String reminderId, [DateTime? occurrence, bool medicine = false]) =>
+      'remi:ver:${_ref(reminderId, occurrence, medicine)}';
+  static String done(String reminderId, [DateTime? occurrence, bool medicine = false]) =>
+      'remi:hecho:${_ref(reminderId, occurrence, medicine)}';
+  static String snooze(String reminderId, [DateTime? occurrence, bool medicine = false]) =>
+      'remi:posponer:${_ref(reminderId, occurrence, medicine)}';
 
-  static String _ref(String reminderId, DateTime? occurrence) =>
-      '${Uri.encodeComponent(reminderId)}'
-      '${occurrence == null ? '' : ':${encodeWall(occurrence)}'}';
+  static String _ref(String reminderId, DateTime? occurrence, bool medicine) {
+    final wall = occurrence == null ? '' : encodeWall(occurrence);
+    final tail = medicine ? ':$wall:m' : (occurrence == null ? '' : ':$wall');
+    return '${Uri.encodeComponent(reminderId)}$tail';
+  }
 }
 
 /// Ids de los botones en Android (el recordatorio va en el payload).
@@ -219,11 +231,12 @@ ParsedResponse? parseNotificationResponse({String? actionId, String? payload}) {
     final fromPayload = payload == null ? null : _parsePayload(payload);
     final id = fromPayload?.reminderId;
     final occurrence = fromPayload?.occurrence;
+    final medicine = fromPayload?.medicine ?? false;
     return switch (actionId) {
       AndroidActionIds.done =>
-        id == null ? null : ParsedResponse(ResponseKind.hecho, id, occurrence),
+        id == null ? null : ParsedResponse(ResponseKind.hecho, id, occurrence, medicine),
       AndroidActionIds.snooze =>
-        id == null ? null : ParsedResponse(ResponseKind.posponer, id, occurrence),
+        id == null ? null : ParsedResponse(ResponseKind.posponer, id, occurrence, medicine),
       AndroidActionIds.open => const ParsedResponse(ResponseKind.abrir),
       AndroidActionIds.remindAt8 => const ParsedResponse(ResponseKind.recordar8),
       _ => null,
@@ -253,5 +266,6 @@ ParsedResponse? _parsePayload(String text) {
   if (needsId && id == null) return null;
   // Un vencimiento ilegible no invalida la respuesta: queda sin vencimiento.
   final occurrence = needsId && parts.length > 2 ? decodeWall(parts[2]) : null;
-  return ParsedResponse(kind, needsId ? id : null, occurrence);
+  final medicine = needsId && parts.length > 3 && parts[3] == 'm';
+  return ParsedResponse(kind, needsId ? id : null, occurrence, medicine);
 }

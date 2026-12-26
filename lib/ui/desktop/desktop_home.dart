@@ -16,6 +16,7 @@ import '../../domain/models.dart';
 import '../../theme/tokens.dart';
 import '../actions.dart';
 import '../art/glyphs.dart';
+import '../calendar/calendar_view.dart';
 import '../extras/today_extras.dart';
 import '../money/people_screen.dart';
 import '../quick/quick_actions.dart';
@@ -93,6 +94,7 @@ class DesktopHome extends StatefulWidget {
 
 class _DesktopHomeState extends State<DesktopHome> {
   HomeView _view = HomeView.hoy;
+  bool _calendar = false;
   String? _selectedId;
   bool _userChose = false;
 
@@ -137,8 +139,16 @@ class _DesktopHomeState extends State<DesktopHome> {
     setState(() => _sheetOpen = false);
   }
 
+  void _openCalendar() => setState(() {
+    _calendar = true;
+    _sheetOpen = false;
+    _userChose = false;
+    _selectedId = null;
+  });
+
   void _setView(HomeView v) => setState(() {
     _view = v;
+    _calendar = false;
     _sheetOpen = false;
   });
 
@@ -228,7 +238,7 @@ class _DesktopHomeState extends State<DesktopHome> {
     final threePanes = m.mode == DesktopMode.threePanes;
     final selectedId = _userChose
         ? _selectedId
-        : (threePanes && content.items.isNotEmpty ? content.items.first.id : null);
+        : (threePanes && !_calendar && content.items.isNotEmpty ? content.items.first.id : null);
     final selected = c.find(selectedId);
     final sheet = !threePanes && _sheetOpen && selected != null;
     final VoidCallback? people = c.hasMoney ? () => openPeople(context) : null;
@@ -240,7 +250,17 @@ class _DesktopHomeState extends State<DesktopHome> {
     } else if (c.failed) {
       body = const Center(child: EmptyNote('No se pudieron leer los recordatorios.'));
     } else {
-      final list = DesktopListPanel(
+      final Widget list = _calendar
+          ? DesktopCalendarPanel(
+              coverHeight: m.coverHeight,
+              child: CalendarMonth(
+                selectedId: selectedId,
+                onOpen: _open,
+                onToggleDone: _toggle,
+                onNewOn: (day) => openEditor(this.context, initialDay: day, onSaved: (r) => _select(r.id)),
+              ),
+            )
+          : DesktopListPanel(
         content: content,
         now: now,
         selectedId: selectedId,
@@ -277,6 +297,8 @@ class _DesktopHomeState extends State<DesktopHome> {
                   onPeople: people,
                   onSync: sync,
                   onReview: review,
+                  onCalendar: _openCalendar,
+                  calendarSelected: _calendar,
                 ),
               ),
             ),
@@ -292,7 +314,7 @@ class _DesktopHomeState extends State<DesktopHome> {
           children: [
             SizedBox(
               width: m.sidebarWidth,
-              child: _withBorder(DesktopSidebar(view: _view, now: now, onView: _setView, compact: true, onPeople: people, onSync: sync, onReview: review)),
+              child: _withBorder(DesktopSidebar(view: _view, now: now, onView: _setView, compact: true, onPeople: people, onSync: sync, onReview: review, onCalendar: _openCalendar, calendarSelected: _calendar)),
             ),
             Expanded(child: list),
           ],
@@ -346,6 +368,11 @@ class _DesktopHomeState extends State<DesktopHome> {
             shape: const RoundedRectangleBorder(),
             child: DesktopSidebar(
               pictureHeight: m.sidePictureHeight,
+              calendarSelected: _calendar,
+              onCalendar: () {
+                _openCalendar();
+                _scaffold.currentState?.closeDrawer();
+              },
               onSync: () {
                 _scaffold.currentState?.closeDrawer();
                 sync();

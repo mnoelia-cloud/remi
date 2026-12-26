@@ -2,6 +2,7 @@
 // monto y fecha relativa) y la lista agrupada con sus encabezados de cadena.
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/doses.dart';
 import '../../domain/models.dart';
 import '../../theme/tokens.dart';
 import '../art/glyphs.dart';
@@ -84,12 +85,14 @@ class ReminderRow extends StatelessWidget {
         ? null
         : (c?.moneyLabel(amount, r.currency) ?? formatMoney(amount, currency: r.currency));
     final hidden = c?.hideAmounts ?? false;
+    final restock = c != null && r.type == ReminderType.medicina && needsRestock(r, c.dosesFor(r.id));
     final semantic = [
       r.title,
       r.type.label,
       if (amountText != null) hidden ? 'Monto oculto' : amountText,
       '${late ? 'Venció' : 'Vence'} $due',
       if (done) 'Hecho',
+      if (restock) 'Hay que comprar',
     ].join('. ');
 
     return Material(
@@ -138,6 +141,14 @@ class ReminderRow extends StatelessWidget {
                                 ),
                               ),
                               if (amountText != null) AmountTag(amountText),
+                              if (restock)
+                                Text(
+                                  'Comprar',
+                                  style: t.labelMedium!.copyWith(
+                                    color: RemiColors.redText,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                             ],
                           ),
                         ),

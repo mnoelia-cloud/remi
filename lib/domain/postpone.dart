@@ -4,6 +4,7 @@
 // y [Reminder.anchorDue]/[Reminder.anchorAllDay] guardan dónde estaba. "Hecho"
 // calcula el siguiente desde el ancla (ver `nextSeriesDue`), así una medicina
 // de las 08:00 pospuesta a las 09:00 sigue mañana a las 08:00.
+import 'doses.dart';
 import 'models.dart';
 
 /// Pospone [r] a [to]. Con [allDay], [to] se toma como día (a las 00:00).
@@ -15,7 +16,9 @@ import 'models.dart';
 /// No pone `updatedAt` ni `originDevice`: eso lo hace el repositorio al guardar.
 Reminder postponeOccurrence(Reminder r, DateTime to, {bool allDay = false}) {
   final when = allDay ? DateTime(to.year, to.month, to.day) : to;
-  if (!r.repeat.repeats) {
+  // Una medicina de varias tomas también guarda el ancla: posponer una no mueve
+  // los horarios siguientes.
+  if (!r.repeat.repeats && !usesDoseTimes(r)) {
     return r.copyWith(due: when, allDay: allDay, clearAnchor: true);
   }
   final anchor = r.seriesDue;
@@ -36,7 +39,7 @@ Reminder postponeOccurrence(Reminder r, DateTime to, {bool allDay = false}) {
 Reminder carryPostponeAnchor(Reminder edited, Reminder? before) {
   final anchor = before?.anchorDue;
   final sameWhen = before != null && edited.due == before.due && edited.allDay == before.allDay;
-  if (anchor == null || !sameWhen || !edited.repeat.repeats) {
+  if (anchor == null || !sameWhen || (!edited.repeat.repeats && !usesDoseTimes(edited))) {
     return edited.copyWith(clearAnchor: true);
   }
   return edited.copyWith(anchorDue: anchor, anchorAllDay: before.anchorAllDay);

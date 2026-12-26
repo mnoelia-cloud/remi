@@ -172,7 +172,9 @@ void main() {
       expect(kSyncFields[SyncKind.person], ['name', 'phone', 'notes', 'deleted']);
       expect(kSyncFields[SyncKind.payment], ['reminderId', 'amountCents', 'date', 'note', 'deleted', 'fromComplete']);
       expect(kSyncFields[SyncKind.reminder], containsAll(['title', 'due', 'status', 'amountCents', 'deleted', 'spawnedFrom', 'anchorDue']));
-      expect(SyncKind.values.map((k) => k.wire), ['reminder', 'person', 'payment']);
+      expect(SyncKind.values.map((k) => k.wire), ['reminder', 'person', 'payment', 'dose', 'attachment']);
+      expect(kSyncFields[SyncKind.reminder], containsAll(['doseTimes', 'doseUnits', 'stockWarnDays', 'lentOn']));
+      expect(kSyncFields[SyncKind.attachment], ['reminderId', 'mime', 'data', 'createdAt', 'deleted']);
     });
 
     test('ignora campos desconocidos y rechaza lo mal formado', () {

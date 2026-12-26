@@ -2,7 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
 import '../ids.dart';
-import '../sync_mapping.dart' show encodeStamps;
+import '../sync_mapping.dart' show decodeStamps, encodeStamps;
 import 'sync_rows.dart';
 import 'tables.dart';
 
@@ -12,7 +12,7 @@ part 'database.g.dart';
 
 /// Base de Remi (drift). En la app se abre cifrada con [openRemiDatabase]
 /// (lib/data/db/open_database.dart); nunca con el constructor directo.
-@DriftDatabase(tables: [Reminders, People, Payments, Devices, LocalSettings])
+@DriftDatabase(tables: [Reminders, People, Payments, Devices, LocalSettings, DoseLog, Attachments])
 class RemiDatabase extends _$RemiDatabase {
   RemiDatabase(super.e);
 
@@ -22,8 +22,10 @@ class RemiDatabase extends _$RemiDatabase {
   /// 1: primera versión. 2: ancla de posponer (`anchor_due`, `anchor_all_day`).
   /// 3: dinero (`payments.from_complete` y la tabla local `local_settings`).
   /// 4: sincronización (`field_stamps` en recordatorios, personas y pagos).
+  /// 5: medicinas, documentos y prestados (columnas nuevas en `reminders` y las
+  /// tablas `dose_log` y `attachments`).
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   /// Cada paso es idempotente: si Remi se cierra a mitad de una migración (con
   /// la versión todavía vieja), al abrir de nuevo se repite sin fallar por una
@@ -40,12 +42,25 @@ class RemiDatabase extends _$RemiDatabase {
             await _addColumnIfMissing(m, payments, payments.fromComplete);
             await _createTableIfMissing(m, localSettings);
           }
+          // Las columnas del esquema 5 van antes del relleno del 4, que lee las
+          // filas completas.
+          if (from < 5) {
+            await _addColumnIfMissing(m, reminders, reminders.doseTimes);
+            await _addColumnIfMissing(m, reminders, reminders.doseUnits);
+            await _addColumnIfMissing(m, reminders, reminders.stockWarnDays);
+            await _addColumnIfMissing(m, reminders, reminders.lentOn);
+            await _createTableIfMissing(m, doseLog);
+            await _createIndexIfMissing(m, doseLogReminder);
+            await _createTableIfMissing(m, attachments);
+            await _createIndexIfMissing(m, attachmentsReminder);
+          }
           if (from < 4) {
             await _addColumnIfMissing(m, reminders, reminders.fieldStamps);
             await _addColumnIfMissing(m, people, people.fieldStamps);
             await _addColumnIfMissing(m, payments, payments.fieldStamps);
             await _backfillFieldStamps();
           }
+          if (from < 5) await _zeroNewStamps();
         },
       );
 
@@ -53,8 +68,10 @@ class RemiDatabase extends _$RemiDatabase {
   /// `updated_at` actual. Solo toca las que están en `'{}'`, así que repetirlo
   /// (migración interrumpida) no pisa sellos ya escritos.
   Future<void> _backfillFieldStamps() async {
-    String stamps(Map<String, Object?> fields, int at) =>
-        encodeStamps({for (final f in fields.keys) f: at});
+    String stamps(Map<String, Object?> fields, int at) => encodeStamps({
+          for (final f in fields.keys)
+            if (!_schema5Fields.contains(f)) f: at,
+        });
     for (final r in await (select(reminders)..where((t) => t.fieldStamps.equals('{}'))).get()) {
       await (update(reminders)..where((t) => t.id.equals(r.id)))
           .write(RemindersCompanion(fieldStamps: Value(stamps(reminderRowFields(r), r.updatedAt))));
@@ -67,6 +84,29 @@ class RemiDatabase extends _$RemiDatabase {
       await (update(payments)..where((t) => t.id.equals(p.id)))
           .write(PaymentsCompanion(fieldStamps: Value(stamps(paymentRowFields(p), p.updatedAt))));
     }
+  }
+
+  static const _schema5Fields = {'doseTimes', 'doseUnits', 'stockWarnDays', 'lentOn'};
+
+  /// Esquema 5: en las filas que ya existían, los campos nuevos llevan sello 0
+  /// (nunca se cambiaron). Sin esto tomarían el `updated_at` de la fila y su
+  /// valor por omisión pisaría al de un equipo actualizado antes. Solo agrega las
+  /// claves que faltan.
+  Future<void> _zeroNewStamps() async {
+    for (final r in await select(reminders).get()) {
+      final stamps = decodeStamps(r.fieldStamps);
+      if (_schema5Fields.every(stamps.containsKey)) continue;
+      for (final f in _schema5Fields) {
+        stamps.putIfAbsent(f, () => 0);
+      }
+      await (update(reminders)..where((t) => t.id.equals(r.id)))
+          .write(RemindersCompanion(fieldStamps: Value(encodeStamps(stamps))));
+    }
+  }
+
+  Future<void> _createIndexIfMissing(Migrator m, Index index) async {
+    if (await _exists('index', index.entityName)) return;
+    await m.createIndex(index);
   }
 
   Future<bool> _exists(String type, String name) async {

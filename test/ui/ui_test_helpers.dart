@@ -120,8 +120,12 @@ Future<FakeReminderRepository> pumpRemi(
   bool withMoney = true,
   Stream<String>? openReminder,
   FakeOpener? opener,
+  DocumentPhotoSource? documentPhotos,
+  SyncController? sync,
+  KeepUnlocked? keepUnlocked,
 }) async {
   final repository = repo ?? sampleRepository();
+  repository.clock = () => now ?? testNow;
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -135,6 +139,9 @@ Future<FakeReminderRepository> pumpRemi(
         openReminder: openReminder,
         openUrl: (opener ?? FakeOpener()).call,
         onLock: onLock,
+        documentPhotos: documentPhotos,
+        sync: sync,
+        keepUnlocked: keepUnlocked,
         clock: () => at,
       ),
       textScale: textScale,

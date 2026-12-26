@@ -18,6 +18,13 @@ String _plural(int n, String one, String many) => n == 1 ? '1 $one' : '$n $many'
 String syncOutcomeText(SyncOutcome o) =>
     'Sincronizado: ${_plural(o.sent, 'cambio enviado', 'cambios enviados')}, ${o.received} recibidos';
 
+/// Null si no quedó ninguna foto sin viajar.
+String? pendingPhotosText(int n) => switch (n) {
+  <= 0 => null,
+  1 => 'Queda 1 foto: vuelve a sincronizar',
+  _ => 'Quedan $n fotos: vuelve a sincronizar',
+};
+
 class SyncSection extends StatefulWidget {
   const SyncSection({super.key});
 
@@ -143,6 +150,8 @@ class _SyncSectionState extends State<SyncSection> {
                   if (st.lastResult != null && st.lastError == null) ...[
                     const SizedBox(height: 4),
                     Text(syncOutcomeText(st.lastResult!), style: muted),
+                    if (pendingPhotosText(st.lastResult!.pendingPhotos) case final pending?)
+                      Text(pending, style: t.bodyMedium!.copyWith(color: RemiColors.bone)),
                   ],
                   if (st.lastError != null) ...[
                     const SizedBox(height: 4),

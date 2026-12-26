@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../domain/doses.dart' show normalizeDoseTimes;
 import '../../domain/models.dart';
 import '../wall_clock.dart';
 import 'database.dart';
@@ -33,6 +34,10 @@ Reminder reminderFromRow(ReminderRow row) {
     deleted: row.deleted,
     anchorDue: row.anchorDue == null ? null : parseWallClock(row.anchorDue!),
     anchorAllDay: row.anchorDue != null && row.anchorAllDay,
+    doseTimes: normalizeDoseTimes(_intList(row.doseTimes)),
+    doseUnits: row.doseUnits,
+    stockWarnDays: row.stockWarnDays,
+    lentOn: row.lentOn == null ? null : parseWallClock(row.lentOn!),
   );
 }
 
@@ -75,6 +80,10 @@ RemindersCompanion reminderToCompanion(
     fieldStamps: fieldStamps == null ? const Value.absent() : Value(fieldStamps),
     anchorDue: Value(anchor == null ? null : formatWallClock(anchor)),
     anchorAllDay: Value(anchor != null && r.anchorAllDay),
+    doseTimes: Value(r.doseTimes.join(',')),
+    doseUnits: Value(r.doseUnits),
+    stockWarnDays: Value(r.stockWarnDays),
+    lentOn: Value(r.lentOn == null ? null : formatWallClock(r.lentOn!)),
   );
 }
 

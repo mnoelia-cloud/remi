@@ -27,7 +27,16 @@ export 'sync_errors.dart' show SyncErrorCode, SyncException;
 
 /// Lo que dice la interfaz tras sincronizar: "3 cambios enviados, 5 recibidos".
 class SyncReport {
-  const SyncReport({required this.sent, required this.received, required this.devices, required this.at});
+  const SyncReport({
+    required this.sent,
+    required this.received,
+    required this.devices,
+    required this.at,
+    this.pendingPhotos = 0,
+  });
+
+  /// Fotos que no entraron esta vez: viajan al volver a sincronizar.
+  final int pendingPhotos;
 
   /// Cambios que aplicaron los otros dispositivos.
   final int sent;
@@ -40,7 +49,8 @@ class SyncReport {
   final DateTime at;
 
   @override
-  String toString() => 'SyncReport(sent: $sent, received: $received, devices: $devices)';
+  String toString() =>
+      'SyncReport(sent: $sent, received: $received, devices: $devices, pendingPhotos: $pendingPhotos)';
 }
 
 /// Estado para mostrar en Ajustes.
@@ -262,7 +272,12 @@ class SyncService {
         try {
           final r = await runSyncAsServer(hs.channel, _store);
           await _devices.markSynced(peer.id, _clock());
-          _reportDone(SyncReport(sent: r.sent, received: r.received, devices: 1, at: _clock()));
+          _reportDone(SyncReport(
+              sent: r.sent,
+              received: r.received,
+              devices: 1,
+              at: _clock(),
+              pendingPhotos: r.pendingPhotos));
         } finally {
           _setStatus(_status.copyWith(syncing: false));
         }
@@ -377,10 +392,15 @@ class SyncService {
     try {
       if (confirm == null) throw const SyncException(SyncErrorCode.failed);
       final me = await _devices.thisDevice();
-      final hello = SyncMessage(MessageType.hello, {'id': me.id, 'n': me.name, 'p': me.platform});
+      final hello = SyncMessage(MessageType.hello,
+          {'id': me.id, 'n': me.name, 'p': me.platform, 'pv': kSyncProtocolVersion});
       if (initiator) await ch.send(hello);
       final m = await ch.receive(timeout: _pairConfirmTimeout);
       if (m.type != MessageType.hello) throw const SyncException(SyncErrorCode.protocolError);
+      if (m.body['pv'] != kSyncProtocolVersion) {
+        // La otra Remi es de otra versión: no se empareja (una vieja no podría sincronizar).
+        throw const SyncException(SyncErrorCode.updateRequired);
+      }
       final id = m.body['id'], name = m.body['n'], platform = m.body['p'];
       if (id is! String || id.isEmpty || id.length > 64 || name is! String || name.length > 64 ||
           platform is! String || platform.length > 16 || id == me.id) {
@@ -435,7 +455,7 @@ class SyncService {
     }
     _busy = true;
     _setStatus(_status.copyWith(syncing: true));
-    var sent = 0, received = 0, ok = 0;
+    var sent = 0, received = 0, ok = 0, pending = 0;
     SyncException? lastError;
     try {
       for (final device in paired) {
@@ -443,6 +463,7 @@ class SyncService {
           final r = await _syncWith(device);
           sent += r.sent;
           received += r.received;
+          pending += r.pendingPhotos;
           ok++;
           await _devices.markSynced(device.id, _clock());
         } on SyncException catch (e) {
@@ -463,7 +484,8 @@ class SyncService {
       _setStatus(_status.copyWith(lastError: e));
       throw e;
     }
-    final report = SyncReport(sent: sent, received: received, devices: ok, at: _clock());
+    final report = SyncReport(
+        sent: sent, received: received, devices: ok, at: _clock(), pendingPhotos: pending);
     _reportDone(report);
     return report;
   }
@@ -482,7 +504,7 @@ class SyncService {
       } on SyncException catch (e) {
         last = e;
         // Otro equipo que no es el emparejado, o se cortó: se prueba el siguiente.
-        if (e.code == SyncErrorCode.tooLarge) rethrow;
+        if (e.code == SyncErrorCode.tooLarge || e.code == SyncErrorCode.updateRequired) rethrow;
       } finally {
         await t?.close();
       }

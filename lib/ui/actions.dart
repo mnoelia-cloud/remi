@@ -9,6 +9,7 @@ import '../domain/quick_parse.dart';
 import '../theme/tokens.dart';
 import 'editor/reminder_editor.dart';
 import 'format.dart';
+import 'medicine/dose_actions.dart';
 import 'remi_controller.dart';
 import 'widgets/common.dart';
 
@@ -17,7 +18,7 @@ String primaryActionLabel(ReminderType t) => switch (t) {
   ReminderType.factura || ReminderType.debo => 'Marcar pagado',
   ReminderType.meDeben => 'Me pagó',
   ReminderType.medicina => 'Tomada',
-  ReminderType.prestado => 'Me lo devolvió',
+  ReminderType.prestado => 'Me lo devolvieron',
   _ => 'Hecho',
 };
 
@@ -113,6 +114,8 @@ void _guard(RemiController c, ScaffoldMessengerState m, Future<Object?> f, {bool
 /// Marca como hecho. Si se repite, avisa del siguiente. "Deshacer" lo revierte.
 Future<void> completeReminder(RemiController c, ScaffoldMessengerState m, Reminder r, {bool wide = false}) async {
   if (c.isDisposed) return;
+  // En una medicina "Hecho" es "Tomada": se deshace esa toma, no otra.
+  if (r.type == ReminderType.medicina && c.hasMedicines) return recordDose(c, m, r, wide: wide);
   try {
     final next = await c.complete(r);
     if (_gone(c, m)) return;
@@ -248,6 +251,7 @@ Future<void> openEditor(
   ReminderType? initialType,
   String? initialTitle,
   QuickEntry? draft,
+  DateTime? initialDay,
   ValueChanged<Reminder>? onSaved,
 }) async {
   final c = RemiScope.read(context);
@@ -260,6 +264,7 @@ Future<void> openEditor(
     initialType: initialType,
     initialTitle: initialTitle,
     draft: draft,
+    initialDay: initialDay,
   );
   // null = se cerró sin guardar (o se quitó al bloquear). Si se bloqueó, nada más.
   if (outcome == null || _gone(c, m)) return;

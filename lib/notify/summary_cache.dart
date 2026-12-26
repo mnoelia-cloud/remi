@@ -1,11 +1,13 @@
 // Copia mínima para el resumen de las 00:00: de cada recordatorio activo, su
 // vencimiento (hora de pared y si es de todo el día) y, para poder descontar
-// un "Hecho" tocado con Remi bloqueado, una huella numérica del id y la regla
-// de repetición. Sin títulos, notas, personas ni montos. Va en el
+// un "Hecho" o "Tomada" tocado con Remi bloqueado, una huella numérica del id,
+// la regla de repetición y los horarios de las tomas. Sin títulos, notas,
+// personas ni montos. Va en el
 // almacenamiento de los avisos, así el resumen sale aunque Remi esté bloqueado
 // y la base cifrada siga cerrada.
 import 'dart:convert';
 
+import '../domain/doses.dart';
 import '../domain/models.dart';
 import '../domain/recurrence.dart';
 import '../domain/today.dart';
@@ -66,8 +68,24 @@ class SummaryCache {
     final i = rows.indexWhere((row) => row.key == key);
     if (i < 0) return false;
     final row = rows[i];
-    if (occurrence != null && row.due.isAfter(occurrence)) return false;
-    final next = row.afterDone(now ?? DateTime.now());
+    final today = now ?? DateTime.now();
+    final _Row? next;
+    if (row.times.isEmpty) {
+      // Una pospuesta (medicina de una toma) avisa con la hora original, que
+      // es anterior a su vencimiento guardado.
+      if (occurrence != null && row.due.isAfter(occurrence) && row.seriesDue != occurrence) {
+        return false;
+      }
+      next = row.afterDone(today);
+    } else {
+      // Medicina de varias tomas: la toma contestada, como `takeDose(at:)`.
+      final series = row.seriesDue ?? row.due;
+      var slot = occurrence ?? series;
+      // Aviso con la hora pospuesta (no es un horario de toma): es la del ancla.
+      if (slot == row.due && !row.times.contains(slot.hour * 60 + slot.minute)) slot = series;
+      if (slot.isBefore(series)) return false; // Ya estaba descontada.
+      next = row.afterDose(slot, today);
+    }
     if (next == null) {
       rows.removeAt(i);
     } else {
@@ -147,16 +165,18 @@ class _Row {
     this.seriesAllDay = false,
     this.rule,
     this.money = false,
+    this.times = const [],
   });
 
   factory _Row.of(Reminder r) => _Row(
         due: r.due,
         allDay: r.allDay,
         key: keyOf(r.id),
-        seriesDue: r.repeat.repeats ? r.seriesDue : null,
+        seriesDue: r.repeat.repeats || usesDoseTimes(r) ? r.seriesDue : null,
         seriesAllDay: r.seriesAllDay,
         rule: r.repeat.repeats ? pinDayOfMonth(r.repeat, r.seriesDue) : null,
         money: r.type.hasAmount,
+        times: usesDoseTimes(r) ? r.doseTimes : const [],
       );
 
   final DateTime due;
@@ -165,7 +185,10 @@ class _Row {
   /// Huella del id del recordatorio (no el id).
   final String key;
 
-  /// Solo si se repite: desde dónde sigue la serie y con qué regla.
+  /// Horarios de las tomas (medicina de varias tomas), en minutos del día.
+  final List<int> times;
+
+  /// Solo si se repite o tiene tomas: desde dónde sigue la serie y con qué regla.
   final DateTime? seriesDue;
   final bool seriesAllDay;
   final RepeatRule? rule;
@@ -205,6 +228,33 @@ class _Row {
     );
   }
 
+  /// La fila que queda tras contestar la toma [slot] (como el repositorio:
+  /// la toma siguiente, sin volver a días anteriores), o null si no quedan.
+  _Row? afterDose(DateTime slot, DateTime now) {
+    final medicine = Reminder(
+      id: '',
+      type: ReminderType.medicina,
+      title: '',
+      due: seriesDue ?? due,
+      repeat: rule ?? RepeatRule.none,
+      doseTimes: times,
+      updatedAt: DateTime.utc(2000),
+    );
+    final today = DateTime(now.year, now.month, now.day);
+    var next = nextDoseAfter(medicine, slot);
+    for (var i = 0; next != null && next.isBefore(today) && i < 100000; i++) {
+      next = nextDoseAfter(medicine, next);
+    }
+    if (next == null) return null;
+    return _Row(
+      due: next,
+      key: key,
+      seriesDue: next,
+      rule: rule,
+      times: times,
+    );
+  }
+
   Map<String, Object> toJson() {
     final rule = this.rule;
     final from = seriesDue;
@@ -212,17 +262,19 @@ class _Row {
       'd': wallKey(due),
       if (allDay) 'a': 1,
       if (key.isNotEmpty) 'i': key,
-      if (rule != null && from != null) ...{
+      if (from != null && (rule != null || times.isNotEmpty)) ...{
         's': wallKey(from),
         if (seriesAllDay) 'sa': 1,
-        'r': [
-          rule.freq.name,
-          rule.interval,
-          rule.weekdays,
-          rule.dayOfMonth ?? 0,
-          if (rule.until case final until?) wallKey(until),
-        ],
+        if (rule != null)
+          'r': [
+            rule.freq.name,
+            rule.interval,
+            rule.weekdays,
+            rule.dayOfMonth ?? 0,
+            if (rule.until case final until?) wallKey(until),
+          ],
       },
+      if (times.isNotEmpty) 't': times,
       if (money) 'm': 1,
     };
   }
@@ -243,14 +295,17 @@ class _Row {
     final s = json['s'];
     final seriesDue = s is String ? DateTime.tryParse(s) : null;
     final rule = _ruleFromJson(json['r']);
+    final t = json['t'];
+    final times = [if (t is List) for (final m in t) if (m is int) m];
     return _Row(
       due: due,
       allDay: json['a'] == 1,
       key: i is String ? i : '',
-      seriesDue: rule == null ? null : seriesDue,
+      seriesDue: rule == null && times.isEmpty ? null : seriesDue,
       seriesAllDay: json['sa'] == 1,
       rule: seriesDue == null ? null : rule,
       money: json['m'] == 1,
+      times: times,
     );
   }
 

@@ -457,10 +457,78 @@ data-engineer → security-sync-engineer → notifications-engineer → ui-build
   - El 26 dic 2026 se reescribió el historial desde la fase 3 para quitar dos montos de la foto de ejemplo.
   - Escritura rápida: no entiende "cada 8 horas" ni cifras en letras.
 
+## Fase 5 · Calendario, medicinas, documentos y prestados (terminada, falta probar a mano)
+
+Termina cuando, en la PC y en el S25: hay un calendario del mes con un punto por tipo; una medicina admite varias tomas al día, cuenta cuántas quedan y muestra el historial; un documento admite avisos a medida y fotos guardadas cifradas; una cosa prestada tiene persona y fecha del préstamo; y todo eso se sincroniza y entra en el respaldo. Con pruebas que pasen y reviewer sin hallazgos graves.
+
+### Decisiones de la persona (26 dic 2026)
+- **Entran:** calendario, medicinas, documentos y prestados. Los **atajos de PC** quedan para la fase 6; cuando entren, Ctrl+Alt+R con Remi bloqueado **pide el PIN** (no se anota sin PIN).
+- **Medicinas:** varias tomas al día (horarios fijos o cada N horas), cuántas quedan y aviso para comprar, e historial de tomas.
+- **Documentos:** avisos a medida y **foto** del documento. No se pidió guardar el número.
+- **Prestados:** con persona de la lista de Remi y fecha del préstamo.
+
+### Decisiones del líder
+- **Tomas:** "Tomada" y "Saltear" anotan la toma en el historial y **adelantan `due`** a la siguiente; una medicina ya no crea una fila nueva por cada toma. "Deshacer" borra la anotación y devuelve `due`. Los vencimientos de días anteriores sin anotar no se inventan: el historial los muestra "sin anotar".
+- **Sin duplicados al sincronizar:** el id de una toma sale del recordatorio y de la hora programada. Si los dos equipos anotan la misma toma, queda una.
+- **Stock calculado, no guardado:** quedan = cargas y ajustes − unidades de las tomas tomadas. Es opcional. Aviso cuando alcanza para 5 días o menos (configurable por medicina).
+- **Aviso de medicina:** "Tomada" y "Posponer 10 min" (como en la maqueta). El aviso de compra es discreto ("Revisa tu stock"), sin nombre de la medicina.
+- **Fotos:** hasta 3 por documento; se reescalan a 1600 px de lado mayor, JPEG, máximo 700 KB, **sin metadatos EXIF** (ubicación). Van dentro de la base cifrada, nunca como archivos sueltos. En el S25, cámara o galería (con la pausa del bloqueo de la fase 4 y borrando temporales); en la PC, elegir un archivo. En esta fase solo se ven y se borran: no se exportan ni se comparten.
+- **Las fotos no viajan enteras cada vez:** son inmutables; al sincronizar cada lado dice qué ids tiene y solo recibe las que le faltan.
+- **Protocolo de sincronización versión 2:** hay que actualizar los dos equipos. Contra uno viejo, error claro en español y no se toca nada. Los respaldos anteriores se siguen restaurando.
+- **Calendario:** muestra los activos y las repeticiones futuras (solo lectura). Tocar un día muestra su lista y permite anotar con esa fecha. En el S25, la pestaña que ya existe; en la PC, una entrada en la barra lateral.
+
+### Paquete nuevo
+`image` (Dart puro, gratuito, sin internet): reescalar, pasar a JPEG y quitar EXIF, también en la PC. Ya agregado.
+
+### Contrato nuevo
+
+**data-engineer**
+- Esquema 5 (migración 4→5 idempotente, con prueba):
+  - `reminders`: `doseTimes` (minutos desde las 00:00, ordenados; vacío = como hoy), `doseUnits` (por toma, 1), `stockWarnDays` (5) y `lentOn` (fecha, opcional). Se suman a `kSyncFields` y se sellan por campo.
+  - `dose_log`: `DoseEntry(id, reminderId, at, kind: tomada|salteada|carga|ajuste, units, …sellos)`.
+  - `attachments`: `Attachment(id, reminderId, mime, bytes, createdAt, …sellos)`.
+- `SyncKind.dose` y `SyncKind.attachment`. El campo de datos de una foto (base64) tiene su propio tope; los demás textos siguen en 256 KB. Las lápidas vacían el contenido.
+- `SyncStore`: se pueden pedir las filas **sin** las fotos, listar los ids de fotos que se tienen y traer fotos por id. `exportAll()` sigue devolviendo todo.
+- `lib/domain/doses.dart`: próxima toma, horarios desde "cada N horas", id de toma, `stockRemaining`, `daysOfStockLeft`.
+- `lib/domain/calendar.dart`: `Map<DateTime, List<Reminder>> occurrencesInRange(List<Reminder> all, DateTime from, DateTime to)`.
+- `MedicineRepository` (`watchDoses`, `takeDose`, `skipDose`, `undoDose`, `addStock`, `setStock`) y `AttachmentRepository` (`watchAttachments`, `addAttachment`, `deleteAttachment`), dentro de `RemiStore`. `complete` de una medicina equivale a `takeDose`.
+- `plannedAlertsFor` contempla `doseTimes` sin cambiar la firma. `parseQuick` entiende "cada 8 horas".
+- Datos de ejemplo y pruebas.
+
+**security-sync-engineer:** protocolo 2 (intercambio de ids de fotos, mensajes dentro de `kMaxMessageBytes`, filas nuevas), topes del respaldo y de la sesión acordes a las fotos, borrar un documento borra sus fotos también en el otro lado. Pruebas con sockets en `127.0.0.1`, versión vieja y respaldo de la fase 3.
+
+**notifications-engineer:** "Tomada" y "Posponer 10 min" en medicinas, varias tomas por día dentro del tope de alarmas, acciones con Remi bloqueado sin aplicarse dos veces, y aviso discreto de compra. Widget y resumen siguen mostrando solo cantidades.
+
+**ui-builder:** calendario (S25 y PC); editor de medicina (tomas, unidades, stock), detalle con historial, "Saltear" y "Cargar stock"; avisos a medida en el editor; fotos en documentos con `DocumentPhotoSource` (falsa en pruebas, real con image_picker o file_picker + `image`) y visor; persona y "prestado el" en prestados. Las fotos no se ocultan con el ojito (no son montos).
+
+**líder:** unión en `lib/app/`, compilar, revisar el manifiesto fusionado, instalar.
+
+**qa-tester:** flujos en `test/flows/`: tres tomas en un día con Deshacer, stock y aviso de compra, la misma toma en dos equipos, foto que llega al otro equipo una sola vez, respaldo con fotos, calendario con repeticiones, prestado devuelto.
+
+**reviewer:** fotos (temporales, EXIF, registros, lápidas, topes), protocolo 2, nombres de medicinas en avisos, costo $0.
+
+### Orden
+data-engineer → security-sync-engineer → notifications-engineer → ui-builder → líder (unión) → qa-tester → reviewer → correcciones, de a uno.
+
+### Estado (26 dic 2026)
+- Constructores, qa-tester (dos pasadas), reviewer (sin hallazgos graves) y correcciones terminados: **1520 pruebas pasan** y `flutter analyze` sin problemas. Base en el **esquema 5** (migración 4→5 idempotente; los campos nuevos de las filas viejas llevan sello 0).
+- **Qué quedó:**
+  - Calendario (S25 y PC), medicinas con varias tomas, historial y stock, documentos con avisos a medida y fotos, prestados con persona y fecha.
+  - Protocolo de sincronización **2** (las fotos viajan una sola vez; hasta 90 por sincronización y avisa las que faltan) y respaldo **versión 2** (hasta 160 MiB; cifra y descifra fuera del hilo principal). Los respaldos anteriores se restauran.
+  - `CoincidentDoseAlert`: una toma pospuesta a la hora de otra no le quita el aviso.
+- **Antes de instalar:** crear un `.remibak` en los dos equipos, e instalar en los dos antes de volver a sincronizar.
+- **Pendiente:**
+  - **Pruebas a mano:** avisos de medicina ("Tomada" y "Posponer 10 min", con Remi cerrado y bloqueado), dos tomas a la misma hora, "Revisa tu stock" sin nombre, foto con cámara y galería (también HEIC y girada), foto desde archivo en la PC, sincronizar y respaldar con fotos, calendario legible.
+  - Sin medir en el S25: respaldo grande, primera sincronización con muchas fotos y procesar una foto de 12 MP. No se revisó el aspecto con capturas.
+  - Cada medicina programa como mucho 45 avisos (con 6 tomas al día, unos 7 días sin abrir Remi).
+  - `test/flows/money_encrypted_db_flow_test.dart` es inestable con la PC cargada (espera por tiempo).
+  - El APK sigue firmado con la llave de depuración de esta PC (`debug.keystore`): guardarla fuera del equipo.
+
 ## Fases siguientes (resumen)
 3. **Sincronización y respaldo (hecha):** emparejar por QR (X25519), mDNS, cambios campo por campo (gana el más reciente), solo en redes privadas; respaldo cifrado (Argon2id + AES-256-GCM).
 4. **Comodidad (hecha):** plan de pagos desde una foto, escritura rápida, widget del S25, sugerencias y racha.
-5. **Más adelante:** atajos de PC (Ctrl+N, Ctrl+K, Ctrl+Alt+R), calendario, medicinas, documentos y prestados.
+5. **Hecha (falta probar a mano):** calendario, medicinas, documentos y prestados.
+6. **Más adelante:** atajos de PC (Ctrl+N, Ctrl+K, Ctrl+Alt+R).
 
 
 ### Plan de pagos desde una foto: notas del ejemplo real (21 dic 2026)

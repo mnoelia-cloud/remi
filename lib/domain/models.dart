@@ -2,6 +2,14 @@
 // Dueño: data-engineer. Cambiar un nombre o una firma pública rompe a los
 // demás agentes: agregar está bien, renombrar o borrar solo con el líder.
 
+import 'dart:typed_data';
+
+/// Bytes máximos de una foto de documento (ya reescalada y en JPEG).
+const int kMaxPhotoBytes = 700 * 1024;
+
+/// Fotos activas como máximo por recordatorio (se comprueba al agregar).
+const int kMaxPhotosPerReminder = 3;
+
 /// Los 8 tipos de recordatorio del plan (sección 2).
 enum ReminderType {
   fecha('Fecha'),
@@ -88,6 +96,10 @@ class Reminder {
     this.deleted = false,
     this.anchorDue,
     this.anchorAllDay = false,
+    this.doseTimes = const [],
+    this.doseUnits = 1,
+    this.stockWarnDays = 5,
+    this.lentOn,
   });
 
   final String id;
@@ -129,6 +141,21 @@ class Reminder {
   /// Si la repetición original era de "todo el día". Solo vale con [anchorDue].
   final bool anchorAllDay;
 
+  // Medicinas (fase 5). Ver lib/domain/doses.dart.
+  /// Horarios de las tomas, en minutos desde las 00:00, ordenados. Vacío = una
+  /// sola toma, a la hora de [due] (como antes de la fase 5). Solo cuentan en
+  /// las medicinas.
+  final List<int> doseTimes;
+
+  /// Unidades (pastillas, gotas…) por toma.
+  final int doseUnits;
+
+  /// Avisar para comprar cuando el stock alcanza para estos días o menos.
+  final int stockWarnDays;
+
+  /// Prestados (fase 5): día en que se prestó (sin hora), o null.
+  final DateTime? lentOn;
+
   bool get isActive => status == ReminderStatus.activo && !deleted;
 
   /// Se pospuso esta repetición (ver [anchorDue]).
@@ -164,6 +191,11 @@ class Reminder {
     DateTime? anchorDue,
     bool? anchorAllDay,
     bool clearAnchor = false,
+    List<int>? doseTimes,
+    int? doseUnits,
+    int? stockWarnDays,
+    DateTime? lentOn,
+    bool clearLentOn = false,
   }) {
     return Reminder(
       id: id ?? this.id,
@@ -187,6 +219,10 @@ class Reminder {
       deleted: deleted ?? this.deleted,
       anchorDue: clearAnchor ? null : (anchorDue ?? this.anchorDue),
       anchorAllDay: clearAnchor ? false : (anchorAllDay ?? this.anchorAllDay),
+      doseTimes: doseTimes ?? this.doseTimes,
+      doseUnits: doseUnits ?? this.doseUnits,
+      stockWarnDays: stockWarnDays ?? this.stockWarnDays,
+      lentOn: clearLentOn ? null : (lentOn ?? this.lentOn),
     );
   }
 
@@ -298,6 +334,128 @@ class Payment {
   /// Sin monto ni nota: no van a los registros.
   @override
   String toString() => 'Payment($id, $reminderId)';
+}
+
+/// Qué pasó en una entrada del historial de una medicina (fase 5).
+enum DoseKind { tomada, salteada, carga, ajuste }
+
+/// Entrada del historial de una medicina: una toma anotada ([DoseKind.tomada] o
+/// [DoseKind.salteada]) o un movimiento de stock ([DoseKind.carga] suma,
+/// [DoseKind.ajuste] suma o resta).
+class DoseEntry {
+  const DoseEntry({
+    required this.id,
+    required this.reminderId,
+    required this.at,
+    required this.kind,
+    this.units = 0,
+    this.updatedAt,
+    this.originDevice = '',
+    this.deleted = false,
+    this.prevDue,
+    this.prevAllDay = false,
+    this.prevAnchorDue,
+    this.prevAnchorAllDay = false,
+  });
+
+  /// En una toma sale del recordatorio y la hora programada (`doseId`), así dos
+  /// equipos que anotan la misma toma dejan una sola.
+  final String id;
+  final String reminderId;
+
+  /// Tomas: hora **programada** (local de pared). Stock: cuándo se anotó.
+  /// Cuándo se anotó de verdad es [updatedAt].
+  final DateTime at;
+  final DoseKind kind;
+
+  /// Tomada: unidades usadas. Carga: unidades sumadas. Ajuste: diferencia.
+  final int units;
+
+  final DateTime? updatedAt;
+  final String originDevice;
+  final bool deleted;
+
+  /// Cómo estaba el recordatorio antes de que esta anotación adelantara `due`
+  /// (para "Deshacer"); [prevDue] null si no lo movió.
+  final DateTime? prevDue;
+  final bool prevAllDay;
+  final DateTime? prevAnchorDue;
+  final bool prevAnchorAllDay;
+
+  DoseEntry copyWith({
+    DoseKind? kind,
+    int? units,
+    DateTime? updatedAt,
+    String? originDevice,
+    bool? deleted,
+    bool clearPrevious = false,
+  }) {
+    return DoseEntry(
+      id: id,
+      reminderId: reminderId,
+      at: at,
+      kind: kind ?? this.kind,
+      units: units ?? this.units,
+      updatedAt: updatedAt ?? this.updatedAt,
+      originDevice: originDevice ?? this.originDevice,
+      deleted: deleted ?? this.deleted,
+      prevDue: clearPrevious ? null : prevDue,
+      prevAllDay: !clearPrevious && prevAllDay,
+      prevAnchorDue: clearPrevious ? null : prevAnchorDue,
+      prevAnchorAllDay: !clearPrevious && prevAnchorAllDay,
+    );
+  }
+
+  /// Sin datos de salud: no van a los registros.
+  @override
+  String toString() => 'DoseEntry($id)';
+}
+
+/// Foto de un documento (fase 5). Vive solo dentro de la base cifrada y no se
+/// modifica: se agrega o se borra. La lápida queda sin [bytes].
+class Attachment {
+  const Attachment({
+    required this.id,
+    required this.reminderId,
+    required this.mime,
+    required this.bytes,
+    required this.createdAt,
+    this.updatedAt,
+    this.originDevice = '',
+    this.deleted = false,
+  });
+
+  final String id;
+  final String reminderId;
+  final String mime;
+  final Uint8List bytes;
+  final DateTime createdAt;
+  final DateTime? updatedAt;
+  final String originDevice;
+  final bool deleted;
+
+  Attachment copyWith({
+    String? mime,
+    Uint8List? bytes,
+    DateTime? updatedAt,
+    String? originDevice,
+    bool? deleted,
+  }) {
+    return Attachment(
+      id: id,
+      reminderId: reminderId,
+      mime: mime ?? this.mime,
+      bytes: bytes ?? this.bytes,
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      originDevice: originDevice ?? this.originDevice,
+      deleted: deleted ?? this.deleted,
+    );
+  }
+
+  /// Sin contenido: no va a los registros.
+  @override
+  String toString() => 'Attachment($id)';
 }
 
 enum AlertKind { antes, vencimiento, insistir, resumen }

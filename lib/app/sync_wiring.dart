@@ -97,7 +97,7 @@ class SyncUiController extends ChangeNotifier implements SyncController {
   SyncUiController(this._service, this._devices, {required this.isHost, this.onSynced}) {
     _sub = _service.statusStream.listen((_) => unawaited(_refresh()));
     _syncedSub = _service.synced.listen((r) {
-      _lastResult = SyncOutcome(sent: r.sent, received: r.received, at: r.at);
+      _lastResult = SyncOutcome(sent: r.sent, received: r.received, at: r.at, pendingPhotos: r.pendingPhotos);
       _lastError = null;
       onSynced?.call();
       unawaited(_refresh());
@@ -121,10 +121,23 @@ class SyncUiController extends ChangeNotifier implements SyncController {
   bool _disposed = false;
 
   Future<void> _refresh() async {
-    final list = [for (final d in await _devices.pairedDevices()) _uiDevice(d)];
     if (_disposed) return;
-    _deviceList = list;
-    notifyListeners();
+    try {
+      final list = [for (final d in await _devices.pairedDevices()) _uiDevice(d)];
+      if (_disposed) return;
+      _deviceList = list;
+      notifyListeners();
+    } catch (_) {
+      // Al bloquear, la base se puede cerrar con la consulta en vuelo.
+    }
+  }
+
+  /// Al bloquear: deja de escuchar antes de que se cierren el servicio y la base.
+  /// La pantalla puede seguir montada un rato; [dispose] llega después.
+  void close() {
+    _disposed = true;
+    _sub.cancel();
+    _syncedSub.cancel();
   }
 
   @override
@@ -145,7 +158,7 @@ class SyncUiController extends ChangeNotifier implements SyncController {
     _lastError = null;
     try {
       final r = await _service.syncNow();
-      _lastResult = SyncOutcome(sent: r.sent, received: r.received, at: r.at);
+      _lastResult = SyncOutcome(sent: r.sent, received: r.received, at: r.at, pendingPhotos: r.pendingPhotos);
     } on SyncException catch (e) {
       _lastError = e.message;
     } catch (_) {
@@ -221,9 +234,7 @@ class SyncUiController extends ChangeNotifier implements SyncController {
 
   @override
   void dispose() {
-    _disposed = true;
-    _sub.cancel();
-    _syncedSub.cancel();
+    close();
     super.dispose();
   }
 }

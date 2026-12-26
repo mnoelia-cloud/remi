@@ -5,6 +5,7 @@
 // Cómo se lee la frase: cada parte reconocida (repetición, hora, fecha, monto) se
 // "consume" y no vuelve a mirarse, así un número de la fecha o la hora nunca es
 // el monto. Lo que sobra es el título.
+import 'doses.dart';
 import 'models.dart';
 
 /// Borrador que sale de una frase.
@@ -20,7 +21,11 @@ class QuickEntry {
     this.personId,
     this.personName,
     this.listName = 'Personal',
+    this.doseTimes = const [],
   });
+
+  /// Horarios de las tomas ("cada 8 horas"), en minutos desde las 00:00.
+  final List<int> doseTimes;
 
   final ReminderType type;
 
@@ -151,6 +156,9 @@ class _Parser {
   int minute = 0;
   DateTime? date;
 
+  /// "cada N horas" escrito (para las medicinas): posiciones y N.
+  (int, int, int)? everyHours;
+
   /// Día del mes escrito ("el 31"), aunque el mes lo haya recortado.
   int? writtenDay;
 
@@ -206,15 +214,33 @@ class _Parser {
       }
     }
 
+    // "cada 8 horas" en una medicina: son los horarios de las tomas.
+    var doseTimes = const <int>[];
+    final hours = everyHours;
+    if (type == ReminderType.medicina && hours != null) {
+      final (start, end, n) = hours;
+      final daily = n % 24 == 0 && n ~/ 24 >= 1;
+      if (daily || (n < 24 && 24 % n == 0)) {
+        consume(start, end);
+        final first = hour != null ? hour! * 60 + minute : (n >= 12 ? 8 : 6) * 60;
+        doseTimes = daily ? [first] : doseTimesEvery(n, firstMinute: first);
+        if (freq == RepeatFreq.ninguna) {
+          freq = RepeatFreq.diaria;
+          interval = daily ? n ~/ 24 : 1;
+        }
+      }
+    }
+
     final title = type.isDebt ? _debtTitle(type, shownName) : _capitalize(_leftover());
 
-    final due = _resolveDue();
+    final due = doseTimes.isEmpty ? _resolveDue() : _resolveDoseDue(doseTimes);
     return QuickEntry(
       type: type,
       title: title,
       due: due,
-      allDay: hour == null,
+      allDay: hour == null && doseTimes.isEmpty,
       repeat: _rule(due),
+      doseTimes: doseTimes,
       amountCents: amount?.cents,
       currency: amount != null && amount.usd ? 'USD' : 'ARS',
       personId: personId,
@@ -235,13 +261,28 @@ class _Parser {
 
   // --- Repetición ---------------------------------------------------------
 
-  /// "cada 8 hs" no se puede representar como repetición: queda en el título y
-  /// no se lee como hora.
+  /// "cada 8 hs" no es una repetición ni una hora. En una medicina pasa a ser
+  /// los horarios de las tomas (ver [run]); en lo demás queda en el título.
   void _keepHourIntervals() {
-    final re = RegExp('${_b}cada\\s+(?:(?:$_num|media)\\s*)?(?:hs|h|horas?|minutos?|min)$_e');
+    final re = RegExp('${_b}cada\\s+(?:($_num|media)\\s*)?(hs|h|horas?|minutos?|min)$_e');
     for (final m in re.allMatches(work).toList()) {
+      final number = m[1];
+      if (!m[2]!.startsWith('m') && number != null && number != 'media') {
+        everyHours = (m.start, m.end, _number(number));
+      }
       work = work.replaceRange(m.start, m.end, _keep * (m.end - m.start));
     }
+  }
+
+  /// Próxima toma: en la fecha escrita, a la hora escrita (o la primera); sin
+  /// fecha, la primera que todavía no pasó.
+  DateTime _resolveDoseDue(List<int> times) {
+    DateTime at(DateTime day, int m) => DateTime(day.year, day.month, day.day, m ~/ 60, m % 60);
+    if (date != null) return at(date!, hour != null ? hour! * 60 + minute : times.first);
+    for (final m in times) {
+      if (!at(today, m).isBefore(now)) return at(today, m);
+    }
+    return at(_plusDays(interval < 1 ? 1 : interval), times.first);
   }
 
   bool _inRange(String number, RepeatFreq unit) => _number(number) <= _maxUnits[unit]!;
@@ -614,6 +655,8 @@ class _Parser {
 
     const document = r'carnet|carne de conducir|pasaporte|dni|cedula|licencia|registro de conducir|vtv|visa|seguro(?!\s+que)';
     if (_has(r'pagar|abonar')) return ReminderType.factura;
+    // "tomar amoxicilina cada 8 horas": es una medicina aunque no se la conozca.
+    if (everyHours != null && _has(r'tomar|toma')) return ReminderType.medicina;
     final taskVerb = RegExp(
       '^(?:[^a-z0-9]*(?:recordame|recordar|acordarme de|anotar|tengo que|hay que)\\s+)?'
       '(?:llamar|comprar|limpiar|sacar|llevar|regar|apagar|prender|cambiar|arreglar|revisar|mandar|enviar|pedir|retirar|buscar|hacer|reservar|ir|lavar|ordenar|escribir|avisar|cargar|estudiar|preparar)$_e',

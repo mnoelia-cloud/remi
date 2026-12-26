@@ -4,7 +4,7 @@ Remi es una app personal para **Android y Windows** que ayuda a recordar cada d�
 
 Todo queda **cifrado en tus propios dispositivos**. No hay nube, ni cuentas, ni publicidad, ni analíticas. Remi no se conecta a internet (solo habla con tu otro dispositivo por el Wi-Fi de casa, para sincronizar) y usarla cuesta **$0**.
 
-> **Estado:** en desarrollo. Fases 1 («Base segura»), 2 («Dinero»), 3 («Sincronización y respaldo») y 4 («Comodidad») terminadas.
+> **Estado:** en desarrollo. Fases 1 («Base segura»), 2 («Dinero»), 3 («Sincronización y respaldo»), 4 («Comodidad») y 5 («Calendario, medicinas y documentos») terminadas.
 > - Funciona en Android y en Windows.
 
 ---
@@ -46,6 +46,13 @@ Todo queda **cifrado en tus propios dispositivos**. No hay nube, ni cuentas, ni 
 - **Plan de pagos desde una foto** (celular): lee la tabla de cuotas en el propio equipo, la revisas y corriges, y crea una deuda por cuota. La foto no se guarda.
 - **Widget de Android** con solo cantidades («3 para hoy · 2 vencidos») y un botón (+).
 - **Sugerencias** («¿la hago mensual?», vencidos viejos), **racha** de días sin vencidos y **revisión del domingo**.
+
+## Calendario, medicinas y documentos (fase 5)
+
+- **Calendario** del mes, con una marca por tipo; tocas un día para ver lo que tiene y anotar con esa fecha.
+- **Medicinas** con varias tomas al día, historial de tomadas y salteadas, y cuántas quedan, con un aviso discreto para comprar.
+- **Documentos** con avisos a medida y hasta 3 fotos, guardadas dentro de la base cifrada y sin datos de ubicación.
+- **Cosas prestadas** con persona y fecha del préstamo.
 
 ## Seguridad
 
@@ -93,7 +100,7 @@ flowchart LR
 | `lib/ui/`, `lib/theme/` | Pantallas, dibujos y tema |
 | `lib/app/` | Une todas las piezas |
 | `windows/runner/` | Una sola instancia y cerrar a la bandeja (C++) |
-| `test/` | 1324 pruebas automáticas, incluidos flujos completos con la app entera |
+| `test/` | 1520 pruebas automáticas, incluidos flujos completos con la app entera |
 
 **Paquetes principales:**
 - base de datos: `drift`, `sqlite3`;
@@ -145,7 +152,7 @@ En Windows conviene usar [`tool/flutter.ps1`](tool/flutter.ps1), que fija el ent
 
 ## Próximas fases
 
-5. **Más adelante:** atajos de teclado en la PC, calendario, y medicinas, documentos y prestados con detalles propios.
+6. **Más adelante:** atajos de teclado en la PC (Ctrl+N, Ctrl+K, Ctrl+Alt+R).
 
 ## Licencia
 

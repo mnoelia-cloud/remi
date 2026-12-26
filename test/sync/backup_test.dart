@@ -1,4 +1,5 @@
-﻿import 'dart:convert';
+﻿import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -52,7 +53,7 @@ void main() {
   test('cabecera: magia, versión y parámetros de Argon2id', () async {
     final bytes = Uint8List.fromList(await make());
     expect(ascii.decode(bytes.sublist(0, 8)), 'REMIBAK1');
-    expect(bytes[8], 1);
+    expect(bytes[8], 2);
     final bd = ByteData.sublistView(bytes);
     expect(bd.getUint32(9), KdfParams.testOnly.memoryKiB);
     expect(bytes[13], KdfParams.testOnly.iterations);
@@ -170,9 +171,145 @@ void main() {
 
   test('bomba gzip: contenido descomprimido enorme se rechaza', () async {
     // Se arma un respaldo válido por fuera, con 200 MiB de ceros comprimidos.
-    final big = Uint8List(140 * 1024 * 1024)..fillRange(0, 140 * 1024 * 1024, 0x20);
+    final big = Uint8List(kMaxBackupPlainBytes + 1024)..fillRange(0, kMaxBackupPlainBytes + 1024, 0x20);
     final bytes = await _forge(big);
     await expectLater(restore(source, bytes, _pw), hasBackupCode(BackupErrorCode.invalidContent));
+  });
+
+  test('respaldo de la fase 3/4 (versión 1) se sigue restaurando', () async {
+    // Filas como las escribía la versión anterior: sin los campos de la fase 5.
+    const newFields = ['doseTimes', 'doseUnits', 'stockWarnDays', 'lentOn'];
+    final rows = [
+      for (final r in await source.exportAll())
+        {
+          ...r.toJson(),
+          'f': {...r.toJson()['f'] as Map}..removeWhere((k, _) => newFields.contains(k)),
+          's': {...r.toJson()['s'] as Map}..removeWhere((k, _) => newFields.contains(k)),
+        },
+    ];
+    final bytes = await _forge(utf8.encode(jsonEncode({'v': 1, 'created': 0, 'rows': rows})), version: 1);
+    final target = InMemoryReminderRepository(deviceId: 'cel', clock: () => clock);
+    final report = await restore(target, bytes, _pw);
+    expect((report.rows, report.applied), (2, 2));
+    final titles = [for (final r in await target.watchAll().first) r.title]..sort();
+    expect(titles, ['Llamar al dentista', 'Pagar internet']);
+    await target.close();
+  });
+
+  test('versión de la cabecera distinta de la del contenido: se rechaza', () async {
+    final bytes = await _forge(utf8.encode('{"v":1,"rows":[]}'), version: 2);
+    await expectLater(restore(source, bytes, _pw), hasBackupCode(BackupErrorCode.invalidContent));
+  });
+
+  group('con fotos (fase 5)', () {
+    late Reminder doc;
+
+    setUp(() async {
+      doc = await source.save(draft('Pasaporte', due, type: ReminderType.documento));
+    });
+
+    /// Bytes que gzip no puede achicar, como un JPEG.
+    List<int> noise(int n, int seed) {
+      final r = Random(seed);
+      return List.generate(n, (_) => r.nextInt(256));
+    }
+
+    test('ida y vuelta: las fotos llegan iguales y restaurar dos veces no cambia nada', () async {
+      final a = await source.addAttachment(reminderId: doc.id, bytes: noise(kMaxPhotoBytes, 1));
+      final b = await source.addAttachment(reminderId: doc.id, bytes: noise(5000, 2));
+      final bytes = await make();
+      final target = InMemoryReminderRepository(deviceId: 'cel', clock: () => clock);
+      await restore(target, bytes, _pw);
+      expect(await dump(target), await dump(source));
+      final photos = await target.watchAttachments(reminderId: doc.id).first;
+      expect({for (final p in photos) p.id: p.bytes.length}, {a.id: kMaxPhotoBytes, b.id: 5000});
+      expect((await restore(target, bytes, _pw)).applied, 0);
+      await target.close();
+    });
+
+    test('más de 32 MiB (el tope viejo) se crea y se restaura', () async {
+      for (var i = 0; i < 40; i++) {
+        final d = await source.save(draft('Documento $i', due, type: ReminderType.documento));
+        await source.addAttachment(reminderId: d.id, bytes: noise(kMaxPhotoBytes, i));
+      }
+      final clockMake = Stopwatch()..start();
+      final bytes = await make();
+      final made = clockMake.elapsedMilliseconds;
+      expect(bytes.length, greaterThan(27 * 1024 * 1024));
+      final target = InMemoryReminderRepository(deviceId: 'cel', clock: () => clock);
+      clockMake.reset();
+      await restore(target, bytes, _pw);
+      // ignore: avoid_print
+      print('40 fotos: ${bytes.length ~/ 1024} KiB, crear ${made}ms, restaurar ${clockMake.elapsedMilliseconds}ms');
+      expect(await target.photoIds(), await source.photoIds());
+      await target.close();
+    }, timeout: const Timeout(Duration(minutes: 5)));
+
+    test('si no entraría en el tope de restauración, falla al crear con un mensaje claro', () async {
+      await source.addAttachment(reminderId: doc.id, bytes: noise(100000, 1));
+      await expectLater(
+        createBackup(source, _pw, kdf: KdfParams.testOnly, maxPlainBytes: 100000),
+        throwsA(isA<BackupException>()
+            .having((e) => e.code, 'code', BackupErrorCode.tooLarge)
+            .having((e) => e.message, 'message', contains('demasiadas fotos'))),
+      );
+    });
+
+    test('lo que se pudo crear con un tope se puede restaurar con el mismo', () async {
+      await source.addAttachment(reminderId: doc.id, bytes: noise(100000, 1));
+      var limit = 100000;
+      List<int>? bytes;
+      while (bytes == null) {
+        try {
+          bytes = await createBackup(source, _pw, kdf: KdfParams.testOnly, maxPlainBytes: limit);
+        } on BackupException {
+          limit += 500;
+        }
+      }
+      final target = InMemoryReminderRepository(deviceId: 'cel', clock: () => clock);
+      await restoreBackup(target, bytes, _pw, kdf: KdfParams.testOnly, maxPlainBytes: limit);
+      await expectLater(
+        restoreBackup(target, bytes, _pw, kdf: KdfParams.testOnly, maxPlainBytes: limit - 1000),
+        hasBackupCode(BackupErrorCode.invalidContent),
+      );
+      await target.close();
+    });
+
+    test('el respaldo de un documento borrado no lleva sus fotos', () async {
+      await source.addAttachment(reminderId: doc.id, bytes: noise(200000, 1));
+      await source.delete(doc.id);
+      final bytes = await make();
+      expect(bytes.length, lessThan(20000));
+      final target = InMemoryReminderRepository(deviceId: 'cel', clock: () => clock);
+      await restore(target, bytes, _pw);
+      expect(await target.photoIds(), isEmpty);
+      await target.close();
+    });
+  });
+
+  test('cifrar y descifrar no frenan el hilo principal', () async {
+    final doc = await source.save(draft('Pasaporte', due, type: ReminderType.documento));
+    final r = Random(7);
+    for (var i = 0; i < 6; i++) {
+      final d = await source.save(draft('Documento $i', due, type: ReminderType.documento));
+      await source.addAttachment(
+          reminderId: i == 0 ? doc.id : d.id, bytes: List.generate(kMaxPhotoBytes, (_) => r.nextInt(256)));
+    }
+
+    // Cuenta los latidos de un reloj del hilo principal mientras se trabaja.
+    Future<int> ticksDuring(Future<void> Function() body) async {
+      var ticks = 0;
+      final timer = Timer.periodic(const Duration(milliseconds: 10), (_) => ticks++);
+      await body();
+      timer.cancel();
+      return ticks;
+    }
+
+    late List<int> bytes;
+    expect(await ticksDuring(() async => bytes = await make()), greaterThan(5));
+    final target = InMemoryReminderRepository(deviceId: 'cel', clock: () => clock);
+    expect(await ticksDuring(() => restore(target, bytes, _pw)), greaterThan(5));
+    await target.close();
   });
 
   test('contenido descifrado que no es un respaldo válido', () async {
@@ -184,7 +321,7 @@ void main() {
     await expectLater(restoreBackup(source, weak, _pw), hasBackupCode(BackupErrorCode.notABackup));
   });
 
-  test('archivos de más de 64 MiB se rechazan antes de leerlos', () async {
+  test('archivos más grandes que el tope se rechazan antes de leerlos', () async {
     final huge = Uint8List(kMaxBackupFileBytes + 1);
     await expectLater(restore(source, huge, _pw), hasBackupCode(BackupErrorCode.notABackup));
   });
@@ -192,11 +329,11 @@ void main() {
 
 /// Arma un `.remibak` con el mismo formato pero contenido a elección (para
 /// probar contenido hostil con la contraseña correcta).
-Future<List<int>> _forge(List<int> content) async {
+Future<List<int>> _forge(List<int> content, {int version = 1}) async {
   final salt = List.filled(16, 1), nonce = List.filled(12, 2);
   final header = BytesBuilder()
     ..add(ascii.encode('REMIBAK1'))
-    ..addByte(1);
+    ..addByte(version);
   final p = ByteData(6)
     ..setUint32(0, 64)
     ..setUint8(4, 1)

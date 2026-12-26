@@ -1,12 +1,14 @@
+import '../domain/doses.dart' show doseId;
 import '../domain/models.dart';
 
 // Datos de ejemplo de la maqueta del plan (docs/plan-remi.html, `items`), con
 // las fechas corridas para que "hoy" sea el día de [now]. La maqueta usa el
 // sábado 12 de diciembre de 2026 como hoy.
 //
+// "Pastillas" se toma a las 08:00 y a las 20:00 (`doseTimes`); su historial y
+// stock salen de [sampleDoses].
+//
 // Diferencias con la maqueta, porque el modelo no las tiene:
-// - "Pastillas" se toma a las 08:00 y a las 20:00; aquí solo va la de las 08:00
-//   (cada horario sería otro recordatorio).
 // - "Pedro te debe" no tiene fecha en la maqueta; `Reminder.due` es
 //   obligatorio, así que vence en 40 días (fuera de los 30 de la pantalla Hoy,
 //   que queda igual a la maqueta). Es la deuda en dólares (US$ 100).
@@ -45,8 +47,12 @@ List<Reminder> sampleReminders(DateTime now) {
     String? personId,
     String notes = '',
     ReminderStatus status = ReminderStatus.activo,
+    List<int> doseTimes = const [],
+    DateTime? lentOn,
   }) {
     return Reminder(
+      doseTimes: doseTimes,
+      lentOn: lentOn,
       id: 'ejemplo-$id',
       type: type,
       title: title,
@@ -90,13 +96,17 @@ List<Reminder> sampleReminders(DateTime now) {
         repeat: const RepeatRule(freq: RepeatFreq.anual),
         notes: 'El regalo ya está comprado.'),
     item('pild', ReminderType.medicina, 'Pastillas', day(0, 8),
-        list: 'Salud', allDay: false, repeat: const RepeatRule(freq: RepeatFreq.diaria)),
+        list: 'Salud',
+        allDay: false,
+        repeat: const RepeatRule(freq: RepeatFreq.diaria),
+        doseTimes: const [8 * 60, 20 * 60]),
     item('dent', ReminderType.tarea, 'Llamar al dentista', day(0, 10, 30),
         list: 'Salud', allDay: false),
     // Próximos 30 días
     item('talad', ReminderType.prestado, 'Taladro prestado a Luis', taladro,
         list: 'Personal',
         personId: 'ejemplo-persona-luis',
+        lentOn: prestadoElDia,
         notes: 'Se lo presté el ${prestadoElDia.day} de ${_meses[prestadoElDia.month - 1]}.'),
     item('alq', ReminderType.factura, 'Alquiler', alquiler,
         list: 'Casa', amountCents: 30000, repeat: monthly(alquiler)),
@@ -128,6 +138,28 @@ List<Reminder> sampleReminders(DateTime now) {
         status: ReminderStatus.hecho),
     item('regalo', ReminderType.tarea, 'Comprar el regalo de mamá', day(-3),
         list: 'Personal', status: ReminderStatus.hecho),
+  ];
+}
+
+/// Historial de "Pastillas" (`ejemplo-pild`): una carga de 20 hace 3 días y las
+/// tomas de los dos días anteriores (una salteada). Quedan 17.
+List<DoseEntry> sampleDoses(DateTime now) {
+  DateTime day(int offset, int hour) => DateTime(now.year, now.month, now.day + offset, hour);
+  DoseEntry entry(DateTime at, DoseKind kind, int units, {String? id}) => DoseEntry(
+        id: id ?? doseId('ejemplo-pild', at),
+        reminderId: 'ejemplo-pild',
+        at: at,
+        kind: kind,
+        units: units,
+        updatedAt: at.toUtc(),
+        originDevice: _origin,
+      );
+  return [
+    entry(day(-3, 9), DoseKind.carga, 20, id: 'ejemplo-carga-pild'),
+    entry(day(-2, 8), DoseKind.tomada, 1),
+    entry(day(-2, 20), DoseKind.tomada, 1),
+    entry(day(-1, 8), DoseKind.tomada, 1),
+    entry(day(-1, 20), DoseKind.salteada, 0),
   ];
 }
 

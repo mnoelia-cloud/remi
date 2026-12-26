@@ -11,11 +11,15 @@ library;
 
 import 'dart:convert';
 
+import '../domain/models.dart' show kMaxPhotoBytes;
+
 /// Tipo de fila que se sincroniza. `local_settings` y `devices` nunca.
 enum SyncKind {
   reminder,
   person,
-  payment;
+  payment,
+  dose,
+  attachment;
 
   /// Nombre estable en el JSON (no cambiar).
   String get wire => name;
@@ -37,16 +41,27 @@ const Map<SyncKind, List<String>> kSyncFields = {
     'repeatFreq', 'repeatInterval', 'repeatWeekdays', 'repeatDayOfMonth', 'repeatUntil',
     'alertOffsets', 'status', 'personId', 'amountCents', 'currency', 'deleted',
     'spawnedFrom', 'anchorDue', 'anchorAllDay',
+    'doseTimes', 'doseUnits', 'stockWarnDays', 'lentOn',
   ],
   SyncKind.person: ['name', 'phone', 'notes', 'deleted'],
   SyncKind.payment: ['reminderId', 'amountCents', 'date', 'note', 'deleted', 'fromComplete'],
+  SyncKind.dose: [
+    'reminderId', 'at', 'kind', 'units', 'deleted',
+    'prevDue', 'prevAllDay', 'prevAnchorDue', 'prevAnchorAllDay',
+  ],
+  SyncKind.attachment: ['reminderId', 'mime', 'data', 'createdAt', 'deleted'],
 };
+
+/// Largo máximo del base64 de una foto (el único campo que puede pasar de
+/// [kMaxSyncTextLength]).
+const int kMaxPhotoBase64Length = ((kMaxPhotoBytes + 2) ~/ 3) * 4;
+
+/// Largo máximo de cualquier otro texto de una fila.
+const int kMaxSyncTextLength = 256 * 1024;
 
 /// Un sello se acepta como máximo este tiempo en el futuro respecto del reloj
 /// local; más allá se recorta (un reloj mal puesto no debe ganar para siempre).
 const int kMaxFutureStampMs = 5 * 60 * 1000;
-
-const int _maxTextLength = 256 * 1024;
 
 /// Una fila lista para viajar o fusionarse.
 class SyncRow {
@@ -112,7 +127,10 @@ class SyncRow {
       if (!f.containsKey(name)) continue;
       final v = f[name];
       if (v != null && v is! bool && v is! int && v is! String) throw bad;
-      if (v is String && v.length > _maxTextLength) throw bad;
+      final maxLength = kind == SyncKind.attachment && name == 'data'
+          ? kMaxPhotoBase64Length
+          : kMaxSyncTextLength;
+      if (v is String && v.length > maxLength) throw bad;
       final st = s[name];
       if (st is! int || st < 0) throw bad;
       fields[name] = v;
@@ -173,7 +191,11 @@ SyncRow mergeRows(SyncRow a, SyncRow b, {DateTime? now}) {
     } else {
       final sa = stampOf(a, f);
       final sb = stampOf(b, f);
-      final bWins = sb > sa || (sb == sa && _canon(b.fields[f]).compareTo(_canon(a.fields[f])) > 0);
+      // Valores iguales no se codifican: una foto pesa cientos de KB.
+      final bWins = sb > sa ||
+          (sb == sa &&
+              a.fields[f] != b.fields[f] &&
+              _canon(b.fields[f]).compareTo(_canon(a.fields[f])) > 0);
       fields[f] = bWins ? b.fields[f] : a.fields[f];
       stamps[f] = bWins ? sb : sa;
     }

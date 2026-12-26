@@ -88,6 +88,38 @@ void main() {
       expect(plan([r], snoozed: {'otro': snoozeMs}), hasLength(1));
     });
 
+    test('el pospuesto de una toma no tapa el aviso de otra a la misma hora', () {
+      final r = reminder('m', type: ReminderType.medicina, due: DateTime(2026, 12, 13, 14));
+      final at = tz.TZDateTime(buenosAires, 2026, 12, 13, 14).millisecondsSinceEpoch;
+      List<Notice> withSnoozeOf(DateTime occurrence) => planNotices(
+            reminders: [r],
+            now: now,
+            location: buenosAires,
+            snoozedAtMs: {'m': at},
+            snoozedOccurrences: {'m': occurrence},
+          );
+      expect(withSnoozeOf(DateTime(2026, 12, 13, 8)), hasLength(1));
+      expect(withSnoozeOf(DateTime(2026, 12, 13, 14)), isEmpty);
+    });
+
+    test('toma pospuesta a la hora de otra: dos avisos con ids y tomas distintas', () {
+      final r = reminder('m', type: ReminderType.medicina, due: DateTime(2026, 12, 13, 8))
+          .copyWith(doseTimes: [480, 840], anchorDue: DateTime(2026, 12, 13, 8), due: DateTime(2026, 12, 13, 14));
+      final at14 = [
+        for (final n in plan([r]))
+          if (n.at == tz.TZDateTime(buenosAires, 2026, 12, 13, 14)) n,
+      ];
+      expect([for (final n in at14) n.occurrence], [DateTime(2026, 12, 13, 8), DateTime(2026, 12, 13, 14)]);
+      expect({for (final n in at14) n.id}, hasLength(2));
+      expect([for (final n in at14) n.current], [true, false]);
+      // El de la pospuesta conserva el id que tenía.
+      expect(
+        at14.first.id,
+        NotificationIds.alertId(
+            PlannedAlert(reminderId: 'm', at: DateTime(2026, 12, 13, 14), kind: AlertKind.vencimiento)),
+      );
+    });
+
     test('modo detallado: texto con título y marcado como sensible', () {
       final n = plan([reminder('t', title: 'Llamar al banco', due: DateTime(2026, 12, 13, 14))],
               detailed: true)
@@ -199,7 +231,7 @@ void main() {
       expect(occurrenceDueFor(r, a), DateTime(2026, 12, 14, 8));
     });
 
-    test('pospuesta: la actual es la fecha pospuesta y las siguientes salen del ancla', () {
+    test('medicina pospuesta: la actual es la toma del ancla y las siguientes salen de ella', () {
       final r = Reminder(
         id: 'p',
         type: ReminderType.medicina,
@@ -211,11 +243,11 @@ void main() {
       );
       PlannedAlert at(DateTime t) =>
           PlannedAlert(reminderId: 'p', at: t, kind: AlertKind.vencimiento);
-      expect(occurrenceDueFor(r, at(DateTime(2026, 12, 13, 22))), DateTime(2026, 12, 13, 22));
+      expect(occurrenceDueFor(r, at(DateTime(2026, 12, 13, 22))), DateTime(2026, 12, 13, 20));
       expect(occurrenceDueFor(r, at(DateTime(2026, 12, 14, 20))), DateTime(2026, 12, 14, 20));
       final notices = plan([r]);
       expect(notices.first.current, isTrue);
-      expect(notices.first.occurrence, DateTime(2026, 12, 13, 22));
+      expect(notices.first.occurrence, DateTime(2026, 12, 13, 20));
       expect(notices[1].occurrence, DateTime(2026, 12, 14, 20));
     });
 
